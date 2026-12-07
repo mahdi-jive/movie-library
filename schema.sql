@@ -1,9 +1,73 @@
-CREATE TABLE films (id INTEGER PRIMARY KEY AUTOINCREMENT, title_fa TEXT NOT NULL, title_original TEXT NOT NULL, release_year INTEGER NOT NULL CHECK(release_year BETWEEN 1895 AND 2100), imdb_rating REAL NOT NULL CHECK(imdb_rating BETWEEN 7 AND 10), imdb_url TEXT, director TEXT, country TEXT, runtime_minutes INTEGER, dubbed_fa TEXT NOT NULL DEFAULT 'unknown' CHECK(dubbed_fa IN ('yes','no','unknown')), synopsis TEXT, is_animation INTEGER NOT NULL DEFAULT 0 CHECK(is_animation=0), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(title_original,release_year));
+CREATE TABLE films (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ title_fa TEXT NOT NULL,
+ title_original TEXT NOT NULL,
+ release_year INTEGER NOT NULL CHECK(release_year BETWEEN 1895 AND 2100),
+ imdb_rating REAL NOT NULL CHECK(imdb_rating BETWEEN 7 AND 10),
+ imdb_url TEXT,
+ director TEXT,
+ country TEXT,
+ runtime_minutes INTEGER,
+ dubbed_fa TEXT NOT NULL DEFAULT 'unknown' CHECK(dubbed_fa IN ('yes','no','unknown')),
+ synopsis TEXT,
+ is_animation INTEGER NOT NULL DEFAULT 0 CHECK(is_animation=0),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(title_original,release_year)
+);
 CREATE TABLE genres (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE);
-CREATE TABLE film_genres (film_id INTEGER NOT NULL REFERENCES films(id) ON DELETE CASCADE, genre_id INTEGER NOT NULL REFERENCES genres(id), is_primary INTEGER NOT NULL DEFAULT 0 CHECK(is_primary IN (0,1)), PRIMARY KEY(film_id,genre_id));
+CREATE TABLE film_genres (
+ film_id INTEGER NOT NULL REFERENCES films(id) ON DELETE CASCADE,
+ genre_id INTEGER NOT NULL REFERENCES genres(id),
+ is_primary INTEGER NOT NULL DEFAULT 0 CHECK(is_primary IN (0,1)),
+ PRIMARY KEY(film_id,genre_id)
+);
 CREATE UNIQUE INDEX ux_film_primary_genre ON film_genres(film_id) WHERE is_primary=1;
 CREATE TABLE actors (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE);
-CREATE TABLE film_actors (film_id INTEGER NOT NULL REFERENCES films(id) ON DELETE CASCADE, actor_id INTEGER NOT NULL REFERENCES actors(id), position INTEGER NOT NULL CHECK(position BETWEEN 1 AND 2), PRIMARY KEY(film_id,actor_id), UNIQUE(film_id,position));
-CREATE TABLE admin_sessions (id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
-CREATE TABLE login_attempts (ip_hash TEXT PRIMARY KEY, attempts INTEGER NOT NULL DEFAULT 0, window_started INTEGER NOT NULL, blocked_until INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE film_actors (
+ film_id INTEGER NOT NULL REFERENCES films(id) ON DELETE CASCADE,
+ actor_id INTEGER NOT NULL REFERENCES actors(id),
+ position INTEGER NOT NULL CHECK(position BETWEEN 1 AND 2),
+ PRIMARY KEY(film_id,actor_id),
+ UNIQUE(film_id,position)
+);
+CREATE TABLE users (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ auth_provider TEXT NOT NULL,
+ provider_user_id TEXT NOT NULL,
+ email TEXT,
+ display_name TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(auth_provider,provider_user_id)
+);
+CREATE TABLE roles (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, description TEXT);
+CREATE TABLE permissions (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, description TEXT);
+CREATE TABLE role_permissions (
+ role_id INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+ permission_id INTEGER NOT NULL REFERENCES permissions(id) ON DELETE CASCADE,
+ PRIMARY KEY(role_id,permission_id)
+);
+CREATE TABLE user_roles (
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ role_id INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+ assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(user_id,role_id)
+);
+CREATE TABLE sessions (
+ id TEXT PRIMARY KEY,
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ expires_at INTEGER NOT NULL,
+ created_at INTEGER NOT NULL
+);
 CREATE TABLE audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, film_id INTEGER, action TEXT NOT NULL, occurred_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+INSERT INTO roles(name,description) VALUES('Admin','مدیریت کامل سامانه');
+INSERT INTO permissions(name,description) VALUES
+ ('films.create','ثبت فیلم'),
+ ('films.update','ویرایش فیلم'),
+ ('films.delete','حذف فیلم'),
+ ('users.read','مشاهده کاربران'),
+ ('users.roles.manage','مدیریت نقش کاربران'),
+ ('audit.read','مشاهده سوابق فعالیت');
+INSERT INTO role_permissions(role_id,permission_id)
+ SELECT r.id,p.id FROM roles r CROSS JOIN permissions p WHERE r.name='Admin';
