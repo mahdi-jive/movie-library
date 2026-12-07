@@ -87,7 +87,7 @@ async function githubAuth(request, env, url) {
   const appOrigin=new URL(redirectUri).origin;
   const clearState="gh_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/auth/github; Max-Age=0";
   if(url.pathname==="/auth/github" && request.method==="GET") {
-    if(!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET || !env.OWNER_EMAIL) return authFailure("تنظیمات ورود GitHub کامل نیست.",503);
+    if(!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) return authFailure("تنظیمات ورود GitHub کامل نیست.",503);
     const state=randomToken();
     const authorize=new URL("https://github.com/login/oauth/authorize");
     authorize.searchParams.set("client_id",env.GITHUB_CLIENT_ID);
@@ -105,7 +105,7 @@ async function githubAuth(request, env, url) {
     const received=url.searchParams.get("state")||"";
     if(!expected || !received || expected!==received) return new Response("درخواست ورود معتبر نیست. دوباره تلاش کنید.",{status:400,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
     if(url.searchParams.has("error") || !url.searchParams.get("code")) return new Response("ورود GitHub لغو شد یا مجوز داده نشد.",{status:401,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
-    if(!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET || !env.OWNER_EMAIL) return new Response("تنظیمات OAuth کامل نیست.",{status:503,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
+    if(!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) return new Response("تنظیمات OAuth کامل نیست.",{status:503,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
     try {
       const tokenResponse=await fetch("https://github.com/login/oauth/access_token",{
         method:"POST",
@@ -151,7 +151,7 @@ async function githubAuth(request, env, url) {
   return null;
 }
 async function api(request, env, url) {
-  if (request.method === "POST" && request.headers.get("Origin") !== new URL(request.url).origin) return json({error:"درخواست نامعتبر است."},403);
+  if (["POST","PUT","PATCH","DELETE"].includes(request.method) && request.headers.get("Origin") !== new URL(request.url).origin) return json({error:"درخواست نامعتبر است."},403);
   if (request.method==="GET" && url.pathname==="/api/films") {
     const {results=[]} = await env.DB.prepare("SELECT * FROM films ORDER BY release_year DESC, imdb_rating DESC").all();
     const out=[];
