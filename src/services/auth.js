@@ -1,0 +1,132 @@
+import { json, norm } from "../lib/http.js";
+
+async function hash(value) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+async function currentUser(request, env) {
+  const token = cookieValue(request,"ml_session");
+  if (!token) return null;
+  const tokenHash = await hash(token);
+  const row = await env.DB.prepare("SELECT u.id,u.auth_provider,u.provider_user_id,u.email,u.display_name FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.expires_at>?").bind(tokenHash,Math.floor(Date.now()/1000)).first();
+  if (!row) return null;
+  const roles=await env.DB.prepare("SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? ORDER BY r.name").bind(row.id).all();
+  const permissions=await env.DB.prepare("SELECT DISTINCT p.name FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=? ORDER BY p.name").bind(row.id).all();
+  return {...row,roles:roles.results.map(x=>x.name),permissions:permissions.results.map(x=>x.name)};
+}
+async function authenticatedUser(request,env) {
+  const auth=request.headers.get("Authorization")||"";
+  if(!auth) return currentUser(request,env);
+  const match=auth.match(/^Bearer\s+(mlv1_[A-Za-z0-9_-]+)$/i);
+  if(!match) return null;
+  const tokenHash=await hash(match[1]), now=Math.floor(Date.now()/1000);
+  const token=await env.DB.prepare("SELECT user_id FROM api_tokens WHERE token_hash=? AND revoked_at IS NULL AND expires_at>?").bind(tokenHash,now).first();
+  if(!token) return null;
+  await env.DB.prepare("UPDATE api_tokens SET last_used_at=? WHERE token_hash=?").bind(now,tokenHash).run();
+  const row=await env.DB.prepare("SELECT id,auth_provider,provider_user_id,email,display_name FROM users WHERE id=?").bind(token.user_id).first();
+  if(!row) return null;
+  const roles=await env.DB.prepare("SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? ORDER BY r.name").bind(row.id).all();
+  const permissions=await env.DB.prepare("SELECT DISTINCT p.name FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=? ORDER BY p.name").bind(row.id).all();
+  return {...row,roles:roles.results.map(x=>x.name),permissions:permissions.results.map(x=>x.name)};
+}
+const can=(user,permission)=>!!user && user.permissions.includes(permission);
+function cookieValue(request, name) {
+  return (request.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"="))?.slice(name.length+1) || "";
+}
+function randomToken() {
+  const bytes=crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
+}
+function authFailure(message, status=400, extraHeaders={}) {
+  return new Response(message, {status, headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store",...extraHeaders}});
+}
+async function checkLoginRateLimit(request, env) {
+  const now=Math.floor(Date.now()/1000);
+  const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+  const dailyKey=await hash(ip+":"+Math.floor(now/86400));
+  await env.DB.prepare(
+    "INSERT INTO auth_rate_limits(key_hash,window_started_at,attempts,blocked_until,updated_at) VALUES(?,?,1,0,?) " +
+    "ON CONFLICT(key_hash) DO UPDATE SET " +
+    "attempts=CASE WHEN auth_rate_limits.window_started_at<=excluded.window_started_at-900 THEN 1 ELSE MIN(auth_rate_limits.attempts+1,11) END, " +
+    "window_started_at=CASE WHEN auth_rate_limits.window_started_at<=excluded.window_started_at-900 THEN excluded.window_started_at ELSE auth_rate_limits.window_started_at END, " +
+    "blocked_until=CASE WHEN auth_rate_limits.window_started_at<=excluded.window_started_at-900 THEN 0 WHEN auth_rate_limits.attempts>=10 THEN auth_rate_limits.window_started_at+900 ELSE auth_rate_limits.blocked_until END, " +
+    "updated_at=excluded.updated_at"
+  ).bind(dailyKey,now,now).run();
+  const row=await env.DB.prepare("SELECT blocked_until FROM auth_rate_limits WHERE key_hash=?").bind(dailyKey).first();
+  const retryAfter=Math.max(0,Number(row?.blocked_until||0)-now);
+  return {allowed:retryAfter===0,retryAfter};
+}
+async function githubAuth(request, env, url) {
+  const redirectUri=env.GITHUB_REDIRECT_URI;
+  if(!redirectUri) return authFailure("نشانی بازگشت OAuth تنظیم نشده است.",503);
+  const appOrigin=new URL(redirectUri).origin;
+  const clearState="gh_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/auth/github; Max-Age=0";
+  if(url.pathname==="/auth/github" && request.method==="GET") {
+    if(!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) return authFailure("تنظیمات ورود GitHub کامل نیست.",503);
+    const rate=await checkLoginRateLimit(request,env);
+    if(!rate.allowed) return authFailure("تعداد درخواست‌های ورود بیش از حد مجاز است. کمی بعد دوباره تلاش کنید.",429,{"retry-after":String(rate.retryAfter)});
+    const state=randomToken();
+    const authorize=new URL("https://github.com/login/oauth/authorize");
+    authorize.searchParams.set("client_id",env.GITHUB_CLIENT_ID);
+    authorize.searchParams.set("redirect_uri",redirectUri);
+    authorize.searchParams.set("scope","read:user user:email");
+    authorize.searchParams.set("state",state);
+    return new Response(null,{status:302,headers:{
+      "location":authorize.toString(),
+      "cache-control":"no-store",
+      "set-cookie":"gh_oauth_state="+state+"; HttpOnly; Secure; SameSite=Lax; Path=/auth/github; Max-Age=600"
+    }});
+  }
+  if(url.pathname==="/auth/github/callback" && request.method==="GET") {
+    const expected=cookieValue(request,"gh_oauth_state");
+    const received=url.searchParams.get("state")||"";
+    if(!expected || !received || expected!==received) return new Response("درخواست ورود معتبر نیست. دوباره تلاش کنید.",{status:400,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
+    if(url.searchParams.has("error") || !url.searchParams.get("code")) return new Response("ورود GitHub لغو شد یا مجوز داده نشد.",{status:401,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
+    if(!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) return new Response("تنظیمات OAuth کامل نیست.",{status:503,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
+    try {
+      const tokenResponse=await fetch("https://github.com/login/oauth/access_token",{
+        method:"POST",
+        headers:{"accept":"application/json","content-type":"application/json"},
+        body:JSON.stringify({client_id:env.GITHUB_CLIENT_ID,client_secret:env.GITHUB_CLIENT_SECRET,code:url.searchParams.get("code"),redirect_uri:redirectUri})
+      });
+      const tokenData=await tokenResponse.json();
+      if(!tokenResponse.ok || !tokenData.access_token) throw new Error("token_exchange_failed");
+      const ghHeaders={"authorization":"Bearer "+tokenData.access_token,"accept":"application/vnd.github+json","x-github-api-version":"2022-11-28","user-agent":"movie-library"};
+      const [userResponse,emailResponse]=await Promise.all([
+        fetch("https://api.github.com/user",{headers:ghHeaders}),
+        fetch("https://api.github.com/user/emails",{headers:ghHeaders})
+      ]);
+      if(!userResponse.ok || !emailResponse.ok) throw new Error("github_profile_failed");
+      const [githubUser,emails]=await Promise.all([userResponse.json(),emailResponse.json()]);
+      const primaryEmail=Array.isArray(emails)?emails.find(e=>e.verified===true && e.primary===true):null;
+      if(!primaryEmail) throw new Error("verified_primary_email_missing");
+      const email=norm(primaryEmail.email);
+      const displayName=String(githubUser.name||githubUser.login||"").slice(0,160);
+      let account=await env.DB.prepare("SELECT id FROM users WHERE auth_provider='github' AND provider_user_id=?").bind(String(githubUser.id)).first();
+      if(account) {
+        await env.DB.prepare("UPDATE users SET email=?,display_name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(email,displayName,account.id).run();
+      } else {
+        const created=await env.DB.prepare("INSERT INTO users(auth_provider,provider_user_id,email,display_name) VALUES('github',?,?,?)").bind(String(githubUser.id),email,displayName).run();
+        account={id:created.meta.last_row_id};
+      }
+      if(norm(env.OWNER_EMAIL) && email===norm(env.OWNER_EMAIL)) {
+        const adminRole=await env.DB.prepare("SELECT id FROM roles WHERE name='Admin'").first();
+        if(adminRole) await env.DB.prepare("INSERT OR IGNORE INTO user_roles(user_id,role_id) VALUES(?,?)").bind(account.id,adminRole.id).run();
+      }
+      const now=Math.floor(Date.now()/1000), sessionToken=randomToken()+randomToken();
+      await env.DB.prepare("DELETE FROM sessions WHERE expires_at<=?").bind(now).run();
+      await env.DB.prepare("DELETE FROM auth_rate_limits WHERE updated_at<?").bind(now-172800).run();
+      await env.DB.prepare("INSERT INTO sessions(id,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await hash(sessionToken),account.id,now+86400,now).run();
+      await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("github_login:"+String(githubUser.id||"unknown")).run();
+      const responseHeaders=new Headers({"location":appOrigin+"/","cache-control":"no-store"});
+      responseHeaders.append("set-cookie",clearState);
+      responseHeaders.append("set-cookie","ml_session="+sessionToken+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400");
+      return new Response(null,{status:302,headers:responseHeaders});
+    } catch(e) {
+      return new Response("احراز هویت GitHub انجام نشد. کمی بعد دوباره تلاش کنید.",{status:502,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
+    }
+  }
+  return null;
+}
+
+export { hash, currentUser, authenticatedUser, can, cookieValue, randomToken, authFailure, checkLoginRateLimit, githubAuth };

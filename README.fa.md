@@ -76,11 +76,31 @@
 در Cloudflare Worker secrets:
 - `GITHUB_CLIENT_SECRET`: Client Secret اپلیکیشن OAuth
 
+## ساختار پروژه
+- `src/index.js`: ورودی Worker و dispatch درخواست‌ها
+- `src/routes/api.js`: endpointهای API
+- `src/services/auth.js`: ورود GitHub، نشست و احراز هویت
+- `src/domain/film.js`: قواعد اعتبارسنجی و نرمال‌سازی اطلاعات فیلم
+- `src/lib/http.js`: پاسخ‌های HTTP و ابزارهای مشترک
+- `src/openapi.js`: قرارداد API
+- `public/`: فایل‌های استاتیک رابط کاربری
+- `migrations/`: تغییرات نسخه‌بندی‌شده دیتابیس
+
 ## راه‌اندازی محلی
-`npm install -g wrangler`
-`wrangler dev`
+نیازمند Node.js نسخه ۲۰ یا بالاتر:
+```bash
+npm install
+npm run dev
+```
+
+بررسی نحوی فایل‌های JavaScript:
+```bash
+npm run check
+```
 
 برای انتشار:
-`wrangler deploy`
+```bash
+npm run deploy
+```
 
 هیچ فیلمی در migration درج نشده است.
