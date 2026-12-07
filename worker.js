@@ -33,14 +33,14 @@ dialog{border:0;padding:0;border-radius:22px;width:min(440px,calc(100% - 28px));
 <div class="wide admin-actions"><button class="btn btn-primary" type="submit">＋ ثبت فیلم</button><span id="msg" class="muted" role="status"></span></div>
 </form></section>
 </main>
-<dialog id="login-dialog"><div class="login-card"><div class="login-top"><div class="login-icon">♙</div><button type="button" class="close-btn" id="close-login" aria-label="بستن">×</button></div><h2>ورود به پنل مدیریت</h2><p class="sub">برای مدیریت و افزودن فیلم‌ها وارد حساب مدیر شوید.</p><form id="login"><div class="login-field"><label for="email">ایمیل مدیر</label><input class="field" id="email" name="email" type="email" value="mahdi.jive@gmail.com" autocomplete="username" readonly required></div><div class="login-field"><label for="password">رمز عبور</label><input class="field" type="password" id="password" name="password" autocomplete="current-password" placeholder="رمز عبور" required></div><button class="btn btn-primary" type="submit">ورود به پنل</button><p id="login-msg" class="login-message muted" role="status"></p></form></div></dialog>
+<dialog id="login-dialog"><div class="login-card"><div class="login-top"><div class="login-icon">♙</div><button type="button" class="close-btn" id="close-login" aria-label="بستن">×</button></div><h2>ورود به پنل مدیریت</h2><p class="sub">برای مدیریت و افزودن فیلم‌ها وارد حساب مدیر شوید.</p><a class="btn btn-primary" style="width:100%;margin-top:4px;padding:13px" href="/auth/github">ورود با GitHub</a><p class="sub" style="text-align:center;margin:14px 0 0">فقط حساب GitHub متصل به ایمیل مالک سایت مجاز است.</p><p id="login-msg" class="login-message muted" role="status"></p></div></dialog>
 <script>
 const $=s=>document.querySelector(s);let films=[];const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const dialog=$('#login-dialog');$('#open-login').onclick=()=>dialog.showModal();$('#close-login').onclick=()=>dialog.close();dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
+const dialog=$('#login-dialog');$('#open-login').onclick=()=>dialog.showModal();$('#close-login').onclick=()=>dialog.close();dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});const authError=new URLSearchParams(location.search).get('auth');if(authError==='github_failed'){$('#login-msg').textContent='ورود با GitHub ناموفق بود؛ دسترسی حساب را بررسی کنید.';dialog.showModal();history.replaceState({},'',location.pathname)}
 async function load(){try{const r=await fetch('/api/films');if(!r.ok)throw new Error('دریافت اطلاعات ناموفق بود');films=await r.json();const years=[...new Set(films.map(x=>x.release_year))].sort((a,b)=>b-a);$('#year').innerHTML='<option value="">همه سال‌ها</option>'+years.map(y=>'<option>'+y+'</option>').join('');const genres=[...new Set(films.flatMap(x=>x.genres||[]))].sort();$('#genre').innerHTML='<option value="">همه ژانرها</option>'+genres.map(g=>'<option>'+esc(g)+'</option>').join('');render()}catch(e){$('#count').textContent='خطا در دریافت اطلاعات';$('#films').innerHTML='<div class="surface empty"><h3>ارتباط با سرور برقرار نشد</h3><p>لطفاً صفحه را دوباره بارگذاری کنید.</p></div>'}}
 function render(){let a=films.filter(f=>(!$('#q').value||[f.title_fa,f.title_original,f.director,f.country,...(f.actors||[]),...(f.genres||[])].join(' ').toLowerCase().includes($('#q').value.toLowerCase()))&&(!$('#year').value||f.release_year==$('#year').value)&&(!$('#genre').value||(f.genres||[]).includes($('#genre').value))&&(!$('#dub').value||f.dubbed_fa===$('#dub').value));a.sort((x,y)=>$('#sort').value==='rating'?y.imdb_rating-x.imdb_rating:$('#sort').value==='title'?x.title_original.localeCompare(y.title_original):y.release_year-x.release_year);$('#count').textContent=a.length+' فیلم';$('#films').innerHTML=a.map(f=>'<article class="surface film"><h3>'+esc(f.title_fa)+'</h3><div class="original">'+esc(f.title_original)+' · '+f.release_year+'</div><p><span class="rating">★ '+f.imdb_rating+' / 10</span> <span class="film-meta"> · '+esc(f.director||'کارگردان نامشخص')+'</span></p><div class="tags">'+(f.genres||[]).map(g=>'<span class="tag">'+esc(g)+'</span>').join('')+'</div><p class="film-meta">بازیگران: '+esc((f.actors||[]).join('، ')||'نامشخص')+'</p><p class="film-meta">دوبله فارسی: '+({yes:'دارد',no:'ندارد',unknown:'نامشخص'}[f.dubbed_fa]||'نامشخص')+'</p>'+(f.imdb_url?'<a target="_blank" rel="noopener" href="'+esc(f.imdb_url)+'">مشاهده در IMDb ↗</a>':'')+'</article>').join('')||'<div class="surface empty"><div class="empty-icon">⌕</div><h3>هنوز فیلمی ثبت نشده است</h3><p>با تغییر فیلترها دوباره جستجو کنید یا بعداً به این بخش سر بزنید.</p></div>'}
 ['q','year','genre','dub','sort'].forEach(id=>$('#'+id).addEventListener('input',render));
-$('#login').onsubmit=async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;button.textContent='در حال ورود...';const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:$('#email').value,password:$('#password').value})});const d=await r.json();$('#login-msg').textContent=d.error||'ورود موفق';button.disabled=false;button.textContent='ورود به پنل';if(r.ok){dialog.close();$('#admin').classList.remove('hidden');$('#admin').scrollIntoView({behavior:'smooth',block:'start'});$('#login').reset();$('#login-msg').textContent=''}};
+
 $('#logout').onclick=async()=>{await fetch('/api/logout',{method:'POST'});$('#admin').classList.add('hidden')};
 $('#add').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));x.release_year=Number(x.release_year);x.imdb_rating=Number(x.imdb_rating);x.genres=x.genres.split(/[،,]/).map(s=>s.trim()).filter(Boolean);x.primary_genre=x.genres[0];x.actors=x.actors.split(/[،,]/).map(s=>s.trim()).filter(Boolean).slice(0,2);x.is_animation=false;const r=await fetch('/api/films',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(x)});const d=await r.json();$('#msg').textContent=d.error||'فیلم با موفقیت ثبت شد';if(r.ok){e.target.reset();await load()}};
 load();
@@ -58,6 +58,70 @@ async function session(request, env) {
   const tokenHash = await hash(token);
   const row = await env.DB.prepare("SELECT id FROM admin_sessions WHERE id=? AND expires_at>?").bind(tokenHash, Math.floor(Date.now()/1000)).first();
   return !!row;
+}
+function cookieValue(request, name) {
+  return (request.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"="))?.slice(name.length+1) || "";
+}
+function randomToken() {
+  const bytes=crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
+}
+function authFailure(message, status=400) {
+  return new Response(message, {status, headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
+}
+async function githubAuth(request, env, url) {
+  const redirectUri=env.GITHUB_REDIRECT_URI || (url.origin+"/auth/github/callback");
+  const clearState="gh_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/auth/github; Max-Age=0";
+  if(url.pathname==="/auth/github" && request.method==="GET") {
+    if(!env.GITHUB_CLIENT_ID || !env.OWNER_EMAIL) return authFailure("ورود GitHub هنوز پیکربندی نشده است.",503);
+    const state=randomToken();
+    const authorize=new URL("https://github.com/login/oauth/authorize");
+    authorize.searchParams.set("client_id",env.GITHUB_CLIENT_ID);
+    authorize.searchParams.set("redirect_uri",redirectUri);
+    authorize.searchParams.set("scope","read:user user:email");
+    authorize.searchParams.set("state",state);
+    return new Response(null,{status:302,headers:{
+      "location":authorize.toString(),
+      "cache-control":"no-store",
+      "set-cookie":"gh_oauth_state="+state+"; HttpOnly; Secure; SameSite=Lax; Path=/auth/github; Max-Age=600"
+    }});
+  }
+  if(url.pathname==="/auth/github/callback" && request.method==="GET") {
+    const expected=cookieValue(request,"gh_oauth_state");
+    const received=url.searchParams.get("state")||"";
+    if(!expected || !received || expected!==received) return new Response("درخواست ورود معتبر نیست. دوباره تلاش کنید.",{status:400,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
+    if(url.searchParams.has("error") || !url.searchParams.get("code")) return new Response("ورود GitHub لغو شد یا مجوز داده نشد.",{status:401,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
+    if(!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET || !env.OWNER_EMAIL) return new Response("تنظیمات OAuth کامل نیست.",{status:503,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
+    try {
+      const tokenResponse=await fetch("https://github.com/login/oauth/access_token",{
+        method:"POST",
+        headers:{"accept":"application/json","content-type":"application/json"},
+        body:JSON.stringify({client_id:env.GITHUB_CLIENT_ID,client_secret:env.GITHUB_CLIENT_SECRET,code:url.searchParams.get("code"),redirect_uri:redirectUri})
+      });
+      const tokenData=await tokenResponse.json();
+      if(!tokenResponse.ok || !tokenData.access_token) throw new Error("token_exchange_failed");
+      const ghHeaders={"authorization":"Bearer "+tokenData.access_token,"accept":"application/vnd.github+json","x-github-api-version":"2022-11-28","user-agent":"movie-library"};
+      const [userResponse,emailResponse]=await Promise.all([
+        fetch("https://api.github.com/user",{headers:ghHeaders}),
+        fetch("https://api.github.com/user/emails",{headers:ghHeaders})
+      ]);
+      if(!userResponse.ok || !emailResponse.ok) throw new Error("github_profile_failed");
+      const [githubUser,emails]=await Promise.all([userResponse.json(),emailResponse.json()]);
+      const verifiedOwnerEmail=Array.isArray(emails) && emails.some(e=>e.primary===true && e.verified===true && norm(e.email)===norm(env.OWNER_EMAIL));
+      if(!verifiedOwnerEmail) return new Response("این حساب GitHub به ایمیل مالک سایت متصل نیست.",{status:403,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
+      const now=Math.floor(Date.now()/1000), sessionToken=randomToken()+randomToken();
+      await env.DB.prepare("INSERT INTO admin_sessions(id,expires_at,created_at) VALUES(?,?,?)").bind(await hash(sessionToken),now+86400,now).run();
+      await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("github_login:"+String(githubUser.id||"unknown")).run();
+      return new Response(null,{status:302,headers:{
+        "location":url.origin+"/",
+        "cache-control":"no-store",
+        "set-cookie":[clearState,"ml_session="+sessionToken+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400"]
+      }});
+    } catch(e) {
+      return new Response("احراز هویت GitHub انجام نشد. کمی بعد دوباره تلاش کنید.",{status:502,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
+    }
+  }
+  return null;
 }
 async function api(request, env, url) {
   if (request.method === "POST" && request.headers.get("Origin") !== new URL(request.url).origin) return json({error:"درخواست نامعتبر است."},403);
@@ -119,6 +183,7 @@ async function api(request, env, url) {
 export default { async fetch(request,env) {
   const url=new URL(request.url);
   if(request.method==="OPTIONS") return new Response(null,{status:204});
+  if(url.pathname==="/auth/github" || url.pathname==="/auth/github/callback") { const authResponse=await githubAuth(request,env,url); if(authResponse) return authResponse; }
   if(url.pathname.startsWith("/api/")) return api(request,env,url);
   if(url.pathname==="/" && request.method==="GET") return new Response(HTML,{headers:{"content-type":"text/html; charset=utf-8","x-content-type-options":"nosniff","referrer-policy":"strict-origin-when-cross-origin","content-security-policy":"default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"}});
   return new Response("Not found",{status:404});
