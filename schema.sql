@@ -1,0 +1,9 @@
+CREATE TABLE films (id INTEGER PRIMARY KEY AUTOINCREMENT, title_fa TEXT NOT NULL, title_original TEXT NOT NULL, release_year INTEGER NOT NULL CHECK(release_year BETWEEN 1895 AND 2100), imdb_rating REAL NOT NULL CHECK(imdb_rating BETWEEN 7 AND 10), imdb_url TEXT, director TEXT, country TEXT, runtime_minutes INTEGER, dubbed_fa TEXT NOT NULL DEFAULT 'unknown' CHECK(dubbed_fa IN ('yes','no','unknown')), synopsis TEXT, is_animation INTEGER NOT NULL DEFAULT 0 CHECK(is_animation=0), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(title_original,release_year));
+CREATE TABLE genres (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE);
+CREATE TABLE film_genres (film_id INTEGER NOT NULL REFERENCES films(id) ON DELETE CASCADE, genre_id INTEGER NOT NULL REFERENCES genres(id), is_primary INTEGER NOT NULL DEFAULT 0 CHECK(is_primary IN (0,1)), PRIMARY KEY(film_id,genre_id));
+CREATE UNIQUE INDEX ux_film_primary_genre ON film_genres(film_id) WHERE is_primary=1;
+CREATE TABLE actors (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE);
+CREATE TABLE film_actors (film_id INTEGER NOT NULL REFERENCES films(id) ON DELETE CASCADE, actor_id INTEGER NOT NULL REFERENCES actors(id), position INTEGER NOT NULL CHECK(position BETWEEN 1 AND 2), PRIMARY KEY(film_id,actor_id), UNIQUE(film_id,position));
+CREATE TABLE admin_sessions (id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE login_attempts (ip_hash TEXT PRIMARY KEY, attempts INTEGER NOT NULL DEFAULT 0, window_started INTEGER NOT NULL, blocked_until INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, film_id INTEGER, action TEXT NOT NULL, occurred_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
