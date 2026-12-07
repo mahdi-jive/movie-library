@@ -655,7 +655,7 @@ async function api(request, env, url) {
     if(!validImdbRating(b.imdb_rating))return json({error:"امتیاز IMDb باید بین ۷٫۰ تا ۱۰٫۰ و حداکثر با یک رقم اعشار باشد."},400);
     if(!genres.length||norm(genres[0])!==norm(primary))return json({error:"حداقل یک ژانر لازم است و ژانر اول باید ژانر اصلی باشد."},400);
     if(["romance","romantic","عاشقانه"].includes(norm(primary)))return json({error:"ژانر اصلی عاشقانه قابل قبول نیست."},400);
-    if(links===null)return json({error:"هر لینک باید عنوان، کیفیت، نشانی معتبر و نوع صوت داشته باشد."},400);
+    if(awards===null)return json({error:"اطلاعات جوایز معتبر نیست؛ نام و سال جایزه الزامی است."},400);if(links===null)return json({error:"هر لینک باید عنوان، کیفیت، نشانی معتبر و نوع صوت داشته باشد."},400);
     if(b.imdb_url){try{const u=new URL(b.imdb_url);if(u.protocol!=="https:"||u.hostname!=="www.imdb.com"||!/^\/title\/tt[0-9]+\/?$/.test(u.pathname))throw new Error("invalid")}catch{return json({error:"لینک IMDb معتبر نیست."},400)}}
     const existing=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(id).first();if(!existing)return json({error:"فیلم پیدا نشد."},404);
     try{
