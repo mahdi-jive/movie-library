@@ -22,9 +22,14 @@ CREATE TABLE user_roles (
  assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  PRIMARY KEY(user_id,role_id)
 );
-ALTER TABLE admin_sessions RENAME TO sessions;
-ALTER TABLE sessions ADD COLUMN user_id INTEGER REFERENCES users(id);
-DELETE FROM sessions;
+ALTER TABLE admin_sessions RENAME TO legacy_admin_sessions;
+CREATE TABLE sessions (
+ id TEXT PRIMARY KEY,
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ expires_at INTEGER NOT NULL,
+ created_at INTEGER NOT NULL
+);
+DROP TABLE legacy_admin_sessions;
 DROP TABLE IF EXISTS login_attempts;
 INSERT INTO roles(name,description) VALUES('Admin','مدیریت کامل سامانه');
 INSERT INTO permissions(name,description) VALUES
