@@ -38,7 +38,7 @@ console.log(result.token); // فقط همین بار نمایش داده می‌
 - سه ژانر و دو بازیگر فقط پیشنهاد رابط کاربری هستند؛ محدودیت اجباری نیست.
 - کارگردان در جدول مستقل `directors` ذخیره می‌شود و نام جدید در زمان ثبت فیلم ایجاد می‌شود.
 - امتیاز IMDb باید بین ۷٫۰ و ۱۰٫۰ و مضرب ۰٫۱ باشد؛ مقدارهایی مثل ۸٫۴ معتبر و ۸٫۴۵ نامعتبرند.
-- فیلد `links` در ثبت/ویرایش آرایه‌ای از لینک‌هاست. هر مورد شامل `title`، `quality`، `url` و `audio_type` با مقدار `original` یا `dubbed` است. در PUT اگر این فیلد ارسال نشود، لینک‌های قبلی حفظ می‌شوند.
+- لینک‌ها در فرم مستقل و با APIهای `GET/PUT /api/films/{id}/links` مدیریت می‌شوند. هر لینک شامل `title`، `quality`، `url` و `audio_type` با مقدار `original` یا `dubbed` است. در API ویرایش فیلم، اگر فیلد `links` ارسال نشود، لینک‌های قبلی حفظ می‌شوند.
 - تصاویر از مسیر `POST /api/films/{id}/images` با `multipart/form-data` و فیلد `file` بارگذاری می‌شوند. فرمت‌های JPG، PNG و WebP تا ۸ مگابایت پذیرفته می‌شوند.
 - حذف تصویر: `DELETE /api/films/{id}/images/{imageId}`؛ انتخاب تصویر اصلی: `PUT /api/films/{id}/images/{imageId}/primary`.
 - تصویر عمومی از مسیر `/media/{objectKey}` ارائه می‌شود. فایل‌ها در Cloudflare R2 ذخیره می‌شوند، نه در دیتابیس.
@@ -75,6 +75,7 @@ curl -X POST 'https://movie-library.buildordev.workers.dev/api/v1/films' \
 | GET | `/api/v1/films` | عمومی؛ صفحه‌بندی، جستجو، فیلتر و مرتب‌سازی |
 | GET | `/api/v1/films/{id}` | عمومی |
 | GET | `/api/v1/suggestions` | `films.create` یا `films.update` |
+| GET/PUT | `/api/films/{id}/links` | `films.create` یا `films.update` |
 | POST | `/api/films/{id}/images` | `films.create` یا `films.update` |
 | DELETE | `/api/films/{id}/images/{imageId}` | `films.update` |
 | PUT | `/api/films/{id}/images/{imageId}/primary` | `films.update` |
