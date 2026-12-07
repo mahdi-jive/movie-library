@@ -52,13 +52,17 @@ async function hash(value) {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
 }
-async function session(request, env) {
-  const token = (request.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("ml_session="))?.slice(11);
-  if (!token) return false;
+async function currentUser(request, env) {
+  const token = cookieValue(request,"ml_session");
+  if (!token) return null;
   const tokenHash = await hash(token);
-  const row = await env.DB.prepare("SELECT id FROM admin_sessions WHERE id=? AND expires_at>?").bind(tokenHash, Math.floor(Date.now()/1000)).first();
-  return !!row;
+  const row = await env.DB.prepare("SELECT u.id,u.auth_provider,u.provider_user_id,u.email,u.display_name FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.expires_at>?").bind(tokenHash,Math.floor(Date.now()/1000)).first();
+  if (!row) return null;
+  const roles=await env.DB.prepare("SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? ORDER BY r.name").bind(row.id).all();
+  const permissions=await env.DB.prepare("SELECT DISTINCT p.name FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=? ORDER BY p.name").bind(row.id).all();
+  return {...row,roles:roles.results.map(x=>x.name),permissions:permissions.results.map(x=>x.name)};
 }
+const can=(user,permission)=>!!user && user.permissions.includes(permission);
 function cookieValue(request, name) {
   return (request.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"="))?.slice(name.length+1) || "";
 }
@@ -109,10 +113,24 @@ async function githubAuth(request, env, url) {
       ]);
       if(!userResponse.ok || !emailResponse.ok) throw new Error("github_profile_failed");
       const [githubUser,emails]=await Promise.all([userResponse.json(),emailResponse.json()]);
-      const verifiedOwnerEmail=Array.isArray(emails) && emails.some(e=>e.primary===true && e.verified===true && norm(e.email)===norm(env.OWNER_EMAIL));
-      if(!verifiedOwnerEmail) return new Response("این حساب GitHub به ایمیل مالک سایت متصل نیست.",{status:403,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
+      const verifiedEmails=Array.isArray(emails)?emails.filter(e=>e.verified===true):[];
+      const primaryEmail=verifiedEmails.find(e=>e.primary===true)||verifiedEmails[0];
+      if(!primaryEmail) throw new Error("verified_email_missing");
+      const email=norm(primaryEmail.email);
+      const displayName=String(githubUser.name||githubUser.login||"").slice(0,160);
+      let account=await env.DB.prepare("SELECT id FROM users WHERE auth_provider='github' AND provider_user_id=?").bind(String(githubUser.id)).first();
+      if(account) {
+        await env.DB.prepare("UPDATE users SET email=?,display_name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(email,displayName,account.id).run();
+      } else {
+        const created=await env.DB.prepare("INSERT INTO users(auth_provider,provider_user_id,email,display_name) VALUES('github',?,?,?)").bind(String(githubUser.id),email,displayName).run();
+        account={id:created.meta.last_row_id};
+      }
+      if(norm(env.OWNER_EMAIL) && email===norm(env.OWNER_EMAIL)) {
+        const adminRole=await env.DB.prepare("SELECT id FROM roles WHERE name='Admin'").first();
+        if(adminRole) await env.DB.prepare("INSERT OR IGNORE INTO user_roles(user_id,role_id) VALUES(?,?)").bind(account.id,adminRole.id).run();
+      }
       const now=Math.floor(Date.now()/1000), sessionToken=randomToken()+randomToken();
-      await env.DB.prepare("INSERT INTO admin_sessions(id,expires_at,created_at) VALUES(?,?,?)").bind(await hash(sessionToken),now+86400,now).run();
+      await env.DB.prepare("INSERT INTO sessions(id,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await hash(sessionToken),account.id,now+86400,now).run();
       await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("github_login:"+String(githubUser.id||"unknown")).run();
       const responseHeaders=new Headers({"location":appOrigin+"/","cache-control":"no-store"});
       responseHeaders.append("set-cookie",clearState);
@@ -136,29 +154,51 @@ async function api(request, env, url) {
     }
     return json(out);
   }
-  if (request.method==="POST" && url.pathname==="/api/login") {
-    if (!env.ADMIN_PASSWORD || !env.SESSION_SECRET || !env.OWNER_EMAIL) return json({error:"تنظیمات مدیر هنوز انجام نشده است."},503);
-    const ip=request.headers.get("CF-Connecting-IP")||"unknown", ipHash=await hash(ip+env.SESSION_SECRET), now=Math.floor(Date.now()/1000);
-    const attempt=await env.DB.prepare("SELECT * FROM login_attempts WHERE ip_hash=?").bind(ipHash).first();
-    if (attempt && attempt.blocked_until>now) return json({error:"تلاش‌های زیاد؛ بعداً دوباره امتحان کنید."},429);
-    const body=await request.json().catch(()=>({}));
-    if (norm(body.email) !== norm(env.OWNER_EMAIL) || body.password!==env.ADMIN_PASSWORD) {
-      const count=attempt && now-attempt.window_started<900 ? attempt.attempts+1 : 1;
-      await env.DB.prepare("INSERT INTO login_attempts(ip_hash,attempts,window_started,blocked_until) VALUES(?,?,?,?) ON CONFLICT(ip_hash) DO UPDATE SET attempts=excluded.attempts,window_started=excluded.window_started,blocked_until=excluded.blocked_until").bind(ipHash,count,now,count>=5?now+900:0).run();
-      return json({error:"رمز عبور اشتباه است."},401);
-    }
-    await env.DB.prepare("DELETE FROM login_attempts WHERE ip_hash=?").bind(ipHash).run();
-    const token=crypto.randomUUID()+crypto.randomUUID();
-    await env.DB.prepare("INSERT INTO admin_sessions(id,expires_at,created_at) VALUES(?,?,?)").bind(await hash(token),now+86400,now).run();
-    return new Response(JSON.stringify({ok:true}),{headers:{...cors,"set-cookie":"ml_session="+token+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400"}});
-  }
   if (url.pathname==="/api/logout" && request.method==="POST") {
-    const token=(request.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("ml_session="))?.slice(11);
-    if(token) await env.DB.prepare("DELETE FROM admin_sessions WHERE id=?").bind(await hash(token)).run();
+    const token=cookieValue(request,"ml_session");
+    if(token) await env.DB.prepare("DELETE FROM sessions WHERE id=?").bind(await hash(token)).run();
     return new Response("{}",{headers:{...cors,"set-cookie":"ml_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0"}});
   }
-  if (url.pathname.startsWith("/api/") && !await session(request,env)) return json({error:"ابتدا وارد پنل مدیریت شوید."},401);
-  if (request.method==="POST" && url.pathname==="/api/films") {
+  const user=await currentUser(request,env);
+  if(url.pathname==="/api/me" && request.method==="GET") {
+    return json(user?{authenticated:true,user:{id:user.id,email:user.email,display_name:user.display_name},roles:user.roles,permissions:user.permissions}:{authenticated:false,roles:[],permissions:[]});
+  }
+  if(url.pathname==="/api/users" && request.method==="GET") {
+    if(!can(user,"users.read")) return json({error:"دسترسی کافی ندارید."},403);
+    const {results=[]}=await env.DB.prepare("SELECT id,email,display_name FROM users ORDER BY id").all();
+    const out=[];
+    for(const item of results) {
+      const assigned=await env.DB.prepare("SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? ORDER BY r.name").bind(item.id).all();
+      out.push({...item,roles:assigned.results.map(x=>x.name)});
+    }
+    return json(out);
+  }
+  if(url.pathname==="/api/roles" && request.method==="GET") {
+    if(!can(user,"users.roles.manage")) return json({error:"دسترسی کافی ندارید."},403);
+    const {results=[]}=await env.DB.prepare("SELECT name,description FROM roles ORDER BY name").all();
+    return json(results);
+  }
+  const roleAssignment=url.pathname.match(/^\\/api\\/users\\/(\\d+)\\/roles$/);
+  if(roleAssignment && request.method==="PUT") {
+    if(!can(user,"users.roles.manage")) return json({error:"دسترسی کافی ندارید."},403);
+    const targetId=Number(roleAssignment[1]);
+    const body=await request.json().catch(()=>null);
+    const names=[...new Set((body?.roles||[]).map(x=>String(x)))];
+    if(!Array.isArray(body?.roles) || names.length!==body.roles.length || names.some(x=>!["Admin","Editor","Viewer"].includes(x))) return json({error:"فهرست نقش‌ها معتبر نیست."},400);
+    const target=await env.DB.prepare("SELECT id,email FROM users WHERE id=?").bind(targetId).first();
+    if(!target) return json({error:"کاربر پیدا نشد."},404);
+    if(norm(target.email)===norm(env.OWNER_EMAIL) && !names.includes("Admin")) return json({error:"نقش Admin مالک اصلی قابل حذف نیست."},400);
+    await env.DB.prepare("DELETE FROM user_roles WHERE user_id=?").bind(targetId).run();
+    for(const name of names) {
+      const role=await env.DB.prepare("SELECT id FROM roles WHERE name=?").bind(name).first();
+      if(!role) return json({error:"نقش تعریف نشده است: "+name},400);
+      await env.DB.prepare("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)").bind(targetId,role.id).run();
+    }
+    await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("roles_updated:user:"+targetId+":by:"+user.id).run();
+    return json({ok:true});
+  }
+  if(url.pathname.startsWith("/api/") && !user) return json({error:"ابتدا با حساب کاربری وارد شوید."},401);
+  if (request.method==="POST" && url.pathname==="/api/films") {\n    if(!can(user,"films.create")) return json({error:"مجوز ثبت فیلم را ندارید."},403);
     const b=await request.json().catch(()=>null);
     if(!b) return json({error:"داده نامعتبر است."},400);
     const genres=[...new Set((b.genres||[]).map(x=>String(x).trim()).filter(Boolean))];
