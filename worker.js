@@ -194,8 +194,9 @@ async function api(request, env, url) {
     if(!can(user,"users.roles.manage")) return json({error:"دسترسی کافی ندارید."},403);
     const targetId=Number(roleAssignment);
     const body=await request.json().catch(()=>null);
-    const names=[...new Set((body?.roles||[]).map(x=>String(x)))];
-    if(!Array.isArray(body?.roles) || names.length!==body.roles.length || names.some(x=>!x.trim())) return json({error:"فهرست نقش‌ها معتبر نیست."},400);
+    if(!Array.isArray(body?.roles)) return json({error:"فهرست نقش‌ها معتبر نیست."},400);
+    const names=[...new Set(body.roles.map(x=>String(x)))];
+    if(names.length!==body.roles.length || names.some(x=>!x.trim())) return json({error:"فهرست نقش‌ها معتبر نیست."},400);
     for(const name of names) if(!await env.DB.prepare("SELECT id FROM roles WHERE name=?").bind(name).first()) return json({error:"نقش تعریف نشده است: "+name},400);
     const target=await env.DB.prepare("SELECT id,email FROM users WHERE id=?").bind(targetId).first();
     if(!target) return json({error:"کاربر پیدا نشد."},404);
@@ -230,10 +231,12 @@ async function api(request, env, url) {
   if(rolePermissionPath && /^\d+$/.test(rolePermissionPath) && request.method==="PUT") {
     if(!can(user,"users.roles.manage")) return json({error:"دسترسی کافی ندارید."},403);
     const roleId=Number(rolePermissionPath), body=await request.json().catch(()=>null);
-    const names=[...new Set((body?.permissions||[]).map(x=>String(x)))];
-    if(!Array.isArray(body?.permissions) || names.length!==body.permissions.length) return json({error:"فهرست مجوزها معتبر نیست."},400);
+    if(!Array.isArray(body?.permissions)) return json({error:"فهرست مجوزها معتبر نیست."},400);
+    const names=[...new Set(body.permissions.map(x=>String(x)))];
+    if(names.length!==body.permissions.length) return json({error:"فهرست مجوزها معتبر نیست."},400);
     const role=await env.DB.prepare("SELECT id,name FROM roles WHERE id=?").bind(roleId).first();
     if(!role) return json({error:"نقش پیدا نشد."},404);
+    if(role.name==="Admin") return json({error:"مجوزهای نقش پایه Admin قابل تغییر نیست."},400);
     for(const name of names) if(!await env.DB.prepare("SELECT id FROM permissions WHERE name=?").bind(name).first()) return json({error:"مجوز تعریف نشده است: "+name},400);
     await env.DB.prepare("DELETE FROM role_permissions WHERE role_id=?").bind(roleId).run();
     for(const name of names) await env.DB.prepare("INSERT INTO role_permissions(role_id,permission_id) SELECT ?,id FROM permissions WHERE name=?").bind(roleId,name).run();
