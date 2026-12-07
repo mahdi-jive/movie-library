@@ -55,10 +55,12 @@ async function hash(value) {
 async function session(request, env) {
   const token = (request.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("ml_session="))?.slice(11);
   if (!token) return false;
-  const tokenHash = await hash(token);\n  const row = await env.DB.prepare("SELECT id FROM admin_sessions WHERE id=? AND expires_at>?").bind(tokenHash, Math.floor(Date.now()/1000)).first();
+  const tokenHash = await hash(token);
+  const row = await env.DB.prepare("SELECT id FROM admin_sessions WHERE id=? AND expires_at>?").bind(tokenHash, Math.floor(Date.now()/1000)).first();
   return !!row;
 }
-async function api(request, env, url) {\n  if (request.method === "POST" && request.headers.get("Origin") !== new URL(request.url).origin) return json({error:"درخواست نامعتبر است."},403);
+async function api(request, env, url) {
+  if (request.method === "POST" && request.headers.get("Origin") !== new URL(request.url).origin) return json({error:"درخواست نامعتبر است."},403);
   if (request.method==="GET" && url.pathname==="/api/films") {
     const {results=[]} = await env.DB.prepare("SELECT * FROM films ORDER BY release_year DESC, imdb_rating DESC").all();
     const out=[];
