@@ -1,0 +1,425 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Movie Library API",
+    "version": "1.0.0",
+    "description": "API مستقل کتابخانه فیلم؛ فهرست عمومی و عملیات مدیریتی مبتنی بر مجوز."
+  },
+  "servers": [
+    {
+      "url": "https://movie-library.buildordev.workers.dev"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "MovieLibrary API Token"
+      },
+      "BrowserSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "ml_session"
+      }
+    },
+    "schemas": {
+      "Film": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title_fa": {
+            "type": "string"
+          },
+          "title_original": {
+            "type": "string"
+          },
+          "release_year": {
+            "type": "integer"
+          },
+          "imdb_rating": {
+            "type": "number"
+          },
+          "imdb_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "director": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dubbed_fa": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "unknown"
+            ]
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "actors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "FilmInput": {
+        "type": "object",
+        "required": [
+          "title_fa",
+          "title_original",
+          "release_year",
+          "imdb_rating",
+          "genres",
+          "primary_genre"
+        ],
+        "properties": {
+          "title_fa": {
+            "type": "string"
+          },
+          "title_original": {
+            "type": "string"
+          },
+          "release_year": {
+            "type": "integer",
+            "minimum": 1895,
+            "maximum": 2100
+          },
+          "imdb_rating": {
+            "type": "number",
+            "minimum": 7,
+            "maximum": 10
+          },
+          "imdb_url": {
+            "type": "string"
+          },
+          "director": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "genres": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "type": "string"
+            }
+          },
+          "primary_genre": {
+            "type": "string"
+          },
+          "actors": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "type": "string"
+            }
+          },
+          "dubbed_fa": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "unknown"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/openapi.json": {
+      "get": {
+        "summary": "دریافت مشخصات OpenAPI",
+        "responses": {
+          "200": {
+            "description": "OpenAPI document"
+          }
+        }
+      }
+    },
+    "/api/v1/films": {
+      "get": {
+        "summary": "فهرست صفحه‌بندی‌شده فیلم‌ها",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dubbed",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "yes",
+                "no",
+                "unknown"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "release_year_desc",
+                "release_year_asc",
+                "imdb_rating_desc",
+                "imdb_rating_asc",
+                "title_asc"
+              ]
+            }
+          },
+          {
+            "name": "admin",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "صفحه فیلم‌ها"
+          },
+          "403": {
+            "description": "نیازمند مجوز films.create در حالت admin"
+          }
+        }
+      },
+      "post": {
+        "summary": "ثبت فیلم",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilmInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "فیلم ثبت شد"
+          },
+          "401": {
+            "description": "توکن نامعتبر"
+          },
+          "403": {
+            "description": "مجوز films.create لازم است"
+          }
+        }
+      }
+    },
+    "/api/v1/films/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "get": {
+        "summary": "جزئیات فیلم",
+        "responses": {
+          "200": {
+            "description": "جزئیات فیلم"
+          },
+          "404": {
+            "description": "یافت نشد"
+          }
+        }
+      },
+      "put": {
+        "summary": "ویرایش فیلم",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilmInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ویرایش شد"
+          },
+          "403": {
+            "description": "مجوز films.update لازم است"
+          }
+        }
+      },
+      "delete": {
+        "summary": "حذف فیلم",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "حذف شد"
+          },
+          "403": {
+            "description": "مجوز films.delete لازم است"
+          }
+        }
+      }
+    },
+    "/api/tokens": {
+      "get": {
+        "summary": "فهرست توکن‌های کاربر جاری",
+        "security": [
+          {
+            "BrowserSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "فهرست توکن‌ها"
+          }
+        }
+      },
+      "post": {
+        "summary": "ساخت توکن API",
+        "security": [
+          {
+            "BrowserSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "expiresInDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365,
+                    "default": 90
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "توکن؛ فقط در این پاسخ نمایش داده می‌شود"
+          }
+        }
+      }
+    },
+    "/api/tokens/{id}": {
+      "delete": {
+        "summary": "لغو توکن API",
+        "security": [
+          {
+            "BrowserSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "توکن لغو شد"
+          }
+        }
+      }
+    }
+  }
+}
