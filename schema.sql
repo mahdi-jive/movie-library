@@ -17,6 +17,7 @@ CREATE TABLE films (
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  UNIQUE(title_original,release_year)
 );
+CREATE INDEX ix_films_director_id ON films(director_id);
 CREATE TABLE genres (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE);
 CREATE TABLE film_genres (
  film_id INTEGER NOT NULL REFERENCES films(id) ON DELETE CASCADE,
