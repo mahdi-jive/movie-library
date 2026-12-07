@@ -564,7 +564,7 @@ async function api(request, env, url) {
     const existing=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(id).first();if(!existing)return json({error:"فیلم پیدا نشد."},404);
     try{
       const director=String(b.director||"").trim(),directorId=director?await resolveNamedId(env.DB,"directors",director):null;
-      await env.DB.prepare("UPDATE films SET title_fa=?,title_original=?,release_year=?,imdb_rating=?,imdb_url=?,director_id=?,country=?,dubbed_fa=? WHERE id=?").bind(b.title_fa.trim(),b.title_original.trim(),b.release_year,b.imdb_rating,b.imdb_url||null,directorId,b.country||null,["yes","no","unknown"].includes(b.dubbed_fa)?b.dubbed_fa:"unknown",id).run();
+      await env.DB.prepare("UPDATE films SET title_fa=?,title_original=?,release_year=?,imdb_rating=?,imdb_url=?,director_id=?,country=?,dubbed_fa=?,synopsis=? WHERE id=?").bind(b.title_fa.trim(),b.title_original.trim(),b.release_year,b.imdb_rating,b.imdb_url||null,directorId,b.country||null,["yes","no","unknown"].includes(b.dubbed_fa)?b.dubbed_fa:"unknown",b.synopsis||null,id).run();
       await env.DB.prepare("DELETE FROM film_genres WHERE film_id=?").bind(id).run();
       await env.DB.prepare("DELETE FROM film_actors WHERE film_id=?").bind(id).run();
       for(let i=0;i<genres.length;i++){const entityId=await resolveNamedId(env.DB,"genres",genres[i]);await env.DB.prepare("INSERT INTO film_genres(film_id,genre_id,is_primary) VALUES(?,?,?)").bind(id,entityId,norm(genres[i])===norm(primary)?1:0).run();}
