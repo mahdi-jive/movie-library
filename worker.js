@@ -387,6 +387,7 @@ export default { async fetch(request,env) {
   const url=new URL(request.url);
   if(request.method==="OPTIONS") return new Response(null,{status:204});
   if(url.pathname==="/auth/github" || url.pathname==="/auth/github/callback") { const authResponse=await githubAuth(request,env,url); if(authResponse) return authResponse; }
+  if(url.pathname==="/openapi.json" && request.method==="GET") return json(OPENAPI);
   if(url.pathname.startsWith("/api/")) return api(request,env,url);
   if(url.pathname==="/" && request.method==="GET") return new Response(HTML,{headers:{"content-type":"text/html; charset=utf-8","x-content-type-options":"nosniff","referrer-policy":"strict-origin-when-cross-origin","content-security-policy":"default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"}});
   return new Response("Not found",{status:404});
