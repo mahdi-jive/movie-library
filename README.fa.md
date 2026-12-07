@@ -5,6 +5,7 @@
 ## زیرساخت
 - Cloudflare Workers
 - Cloudflare D1
+- Cloudflare R2 (ذخیره فایل تصویر)
 - مخزن GitHub: mahdi-jive/movie-library
 
 ## معماری احراز هویت و مجوزدهی
