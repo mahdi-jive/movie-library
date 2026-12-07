@@ -236,7 +236,8 @@ async function api(request, env, url) {
     if(names.length!==body.permissions.length) return json({error:"فهرست مجوزها معتبر نیست."},400);
     const role=await env.DB.prepare("SELECT id,name FROM roles WHERE id=?").bind(roleId).first();
     if(!role) return json({error:"نقش پیدا نشد."},404);
-    if(role.name==="Admin") return json({error:"مجوزهای نقش پایه Admin قابل تغییر نیست."},400);\n    if(names.includes("users.roles.manage")) return json({error:"مجوز مدیریت نقش‌ها فقط برای نقش Admin قابل تخصیص است."},400);
+    if(role.name==="Admin") return json({error:"مجوزهای نقش پایه Admin قابل تغییر نیست."},400);
+    if(names.includes("users.roles.manage")) return json({error:"مجوز مدیریت نقش‌ها فقط برای نقش Admin قابل تخصیص است."},400);
     for(const name of names) if(!await env.DB.prepare("SELECT id FROM permissions WHERE name=?").bind(name).first()) return json({error:"مجوز تعریف نشده است: "+name},400);
     await env.DB.prepare("DELETE FROM role_permissions WHERE role_id=?").bind(roleId).run();
     for(const name of names) await env.DB.prepare("INSERT INTO role_permissions(role_id,permission_id) SELECT ?,id FROM permissions WHERE name=?").bind(roleId,name).run();
