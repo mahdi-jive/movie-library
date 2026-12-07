@@ -7,7 +7,6 @@ CREATE TABLE films (
  release_year INTEGER NOT NULL CHECK(release_year BETWEEN 1895 AND 2100),
  imdb_rating REAL NOT NULL CHECK(imdb_rating BETWEEN 7 AND 10),
  imdb_url TEXT,
- director TEXT,
  director_id INTEGER REFERENCES directors(id),
  country TEXT,
  runtime_minutes INTEGER,
