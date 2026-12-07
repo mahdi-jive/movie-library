@@ -6,9 +6,9 @@ OPENAPI.components.schemas.FilmInput.properties.links={type:"array",items:{type:
 OPENAPI.components.schemas.Film.properties.links={type:"array",items:{"$ref":"#/components/schemas/FilmLink"}};
 OPENAPI.components.schemas.FilmLink={type:"object",properties:{id:{type:"integer"},title:{type:"string"},quality:{type:"string"},url:{type:"string",format:"uri"},audio_type:{type:"string",enum:["original","dubbed"]}}};
 OPENAPI.components.schemas.Film.properties.images={type:"array",items:{type:"object",properties:{id:{type:"integer"},url:{type:"string",format:"uri"},is_primary:{type:"boolean"}}}};
-OPENAPI.paths["/api/v1/suggestions"]={get:{summary:"پیشنهاد ژانر، بازیگر و کارگردان موجود",parameters:[{name:"type",in:"query",required:true,schema:{type:"string",enum:["genre","actor","director"]}},{name:"q",in:"query",schema:{type:"string"}}],responses:{"200":{description:"پیشنهادها"}}}};
-OPENAPI.paths["/api/films/{id}/images"]={post:{summary:"بارگذاری تصویر فیلم",responses:{"201":{description:"تصویر بارگذاری شد"}}}};
-OPENAPI.paths["/api/films/{id}/images/{imageId}"]={delete:{summary:"حذف تصویر فیلم",responses:{"200":{description:"تصویر حذف شد"}}}};
+OPENAPI.paths["/api/v1/suggestions"]={get:{summary:"پیشنهاد ژانر، بازیگر و کارگردان موجود",security:[{BrowserSession:[]},{BearerAuth:[]}],parameters:[{name:"type",in:"query",required:true,schema:{type:"string",enum:["genre","actor","director"]}},{name:"q",in:"query",schema:{type:"string"}}],responses:{"200":{description:"پیشنهادها"}}}};
+OPENAPI.paths["/api/films/{id}/images"]={post:{summary:"بارگذاری تصویر فیلم",security:[{BrowserSession:[]},{BearerAuth:[]}],requestBody:{required:true,content:{"multipart/form-data":{schema:{type:"object",required:["file"],properties:{file:{type:"string",format:"binary"},alt_text:{type:"string"}}}}}},responses:{"201":{description:"تصویر بارگذاری شد"}}}};
+OPENAPI.paths["/api/films/{id}/images/{imageId}"]={delete:{summary:"حذف تصویر فیلم",security:[{BrowserSession:[]},{BearerAuth:[]}],responses:{"200":{description:"تصویر حذف شد"}}},put:{summary:"انتخاب تصویر اصلی",security:[{BrowserSession:[]},{BearerAuth:[]}],responses:{"200":{description:"تصویر اصلی تغییر کرد"}}}};
 const HTML = String.raw`<!doctype html>
 <html lang="fa" dir="rtl">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111a2b"><title>بانک فیلم | CineVault</title>
