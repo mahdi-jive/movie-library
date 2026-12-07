@@ -187,12 +187,13 @@ async function api(request, env, url) {
     return json(results);
   }
   const roleAssignment=url.pathname.startsWith("/api/users/") && url.pathname.endsWith("/roles") ? url.pathname.slice("/api/users/".length,-"/roles".length) : null;
-  if(roleAssignment && /^\\d+$/.test(roleAssignment) && request.method==="PUT") {
+  if(roleAssignment && /^\d+$/.test(roleAssignment) && request.method==="PUT") {
     if(!can(user,"users.roles.manage")) return json({error:"دسترسی کافی ندارید."},403);
     const targetId=Number(roleAssignment);
     const body=await request.json().catch(()=>null);
     const names=[...new Set((body?.roles||[]).map(x=>String(x)))];
-    if(!Array.isArray(body?.roles) || names.length!==body.roles.length || names.some(x=>!x.trim())) return json({error:"فهرست نقش‌ها معتبر نیست."},400);\n    for(const name of names) if(!await env.DB.prepare("SELECT id FROM roles WHERE name=?").bind(name).first()) return json({error:"نقش تعریف نشده است: "+name},400);
+    if(!Array.isArray(body?.roles) || names.length!==body.roles.length || names.some(x=>!x.trim())) return json({error:"فهرست نقش‌ها معتبر نیست."},400);
+    for(const name of names) if(!await env.DB.prepare("SELECT id FROM roles WHERE name=?").bind(name).first()) return json({error:"نقش تعریف نشده است: "+name},400);
     const target=await env.DB.prepare("SELECT id,email FROM users WHERE id=?").bind(targetId).first();
     if(!target) return json({error:"کاربر پیدا نشد."},404);
     if(norm(target.email)===norm(env.OWNER_EMAIL) && !names.includes("Admin")) return json({error:"نقش Admin مالک اصلی قابل حذف نیست."},400);
@@ -223,7 +224,7 @@ async function api(request, env, url) {
     } catch { return json({error:"این نقش از قبل وجود دارد یا قابل ثبت نیست."},409); }
   }
   const rolePermissionPath=url.pathname.startsWith("/api/roles/") && url.pathname.endsWith("/permissions") ? url.pathname.slice("/api/roles/".length,-"/permissions".length) : null;
-  if(rolePermissionPath && /^\\d+$/.test(rolePermissionPath) && request.method==="PUT") {
+  if(rolePermissionPath && /^\d+$/.test(rolePermissionPath) && request.method==="PUT") {
     if(!can(user,"users.roles.manage")) return json({error:"دسترسی کافی ندارید."},403);
     const roleId=Number(rolePermissionPath), body=await request.json().catch(()=>null);
     const names=[...new Set((body?.permissions||[]).map(x=>String(x)))];
