@@ -75,7 +75,7 @@ async function githubAuth(request, env, url) {
   const appOrigin=new URL(redirectUri).origin;
   const clearState="gh_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/auth/github; Max-Age=0";
   if(url.pathname==="/auth/github" && request.method==="GET") {
-    if(!env.GITHUB_CLIENT_ID || !env.OWNER_EMAIL) return authFailure("ورود GitHub هنوز پیکربندی نشده است.",503);
+    if(!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET || !env.OWNER_EMAIL) return authFailure("تنظیمات ورود GitHub کامل نیست.",503);
     const state=randomToken();
     const authorize=new URL("https://github.com/login/oauth/authorize");
     authorize.searchParams.set("client_id",env.GITHUB_CLIENT_ID);
