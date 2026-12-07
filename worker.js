@@ -64,6 +64,36 @@ start();
 const cors = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const json = (data, status=200) => new Response(JSON.stringify(data), {status, headers:cors});
 const norm = s => String(s||"").trim().toLowerCase();
+async function resolveNamedId(db,table,value){
+  const allowed={genres:"genres",actors:"actors",directors:"directors"};
+  const target=allowed[table];if(!target)throw new Error("invalid_entity_table");
+  const name=String(value||"").trim();if(!name)return null;
+  let row=await db.prepare("SELECT id FROM "+target+" WHERE lower(trim(name))=lower(trim(?)) ORDER BY id LIMIT 1").bind(name).first();
+  if(row)return row.id;
+  await db.prepare("INSERT OR IGNORE INTO "+target+"(name) VALUES(?)").bind(name).run();
+  row=await db.prepare("SELECT id FROM "+target+" WHERE lower(trim(name))=lower(trim(?)) ORDER BY id LIMIT 1").bind(name).first();
+  if(!row)throw new Error("entity_insert_failed");
+  return row.id;
+}
+function normalizeLinks(items){
+  if(items===undefined)return [];
+  if(!Array.isArray(items))return null;
+  const result=[];
+  for(const item of items){
+    const title=String(item?.title||"").trim(),quality=String(item?.quality||"").trim(),url=String(item?.url||"").trim(),audio_type=String(item?.audio_type||"");
+    if(!title&&!quality&&!url)continue;
+    if(!title||!quality||!url||!["original","dubbed"].includes(audio_type))return null;
+    try{const parsed=new URL(url);if(!["http:","https:"].includes(parsed.protocol)||!parsed.hostname) return null;}catch{return null;}
+    result.push({title:title.slice(0,120),quality:quality.slice(0,40),url:url.slice(0,2048),audio_type});
+  }
+  return result;
+}
+async function replaceFilmLinks(db,filmId,links){
+  await db.prepare("DELETE FROM film_links WHERE film_id=?").bind(filmId).run();
+  for(let i=0;i<links.length;i++){const x=links[i];await db.prepare("INSERT INTO film_links(film_id,title,quality,url,audio_type,sort_order) VALUES(?,?,?,?,?,?)").bind(filmId,x.title,x.quality,x.url,x.audio_type,i).run();}
+}
+function validImdbRating(value){return Number.isFinite(value)&&value>=7&&value<=10&&Math.abs(value*10-Math.round(value*10))<0.000001;}
+function uniqueNames(values){const seen=new Set(),out=[];for(const value of Array.isArray(values)?values:[]){const name=String(value||"").trim(),key=name.toLocaleLowerCase();if(name&&!seen.has(key)){seen.add(key);out.push(name)}}return out;}
 async function hash(value) {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -271,6 +301,51 @@ async function api(request, env, url) {
   }
   const sessionUser=await currentUser(request,env);
   const user=await authenticatedUser(request,env);
+  if(url.pathname==="/api/v1/suggestions" && request.method==="GET"){
+    if(!can(user,"films.create"))return json({error:"دسترسی مدیریتی لازم است."},403);
+    const type=url.searchParams.get("type"),q=(url.searchParams.get("q")||"").trim().slice(0,80),tables={genre:"genres",actor:"actors",director:"directors"},table=tables[type];
+    if(!table)return json({error:"نوع پیشنهاد معتبر نیست."},400);
+    const {results=[]}=await env.DB.prepare("SELECT name FROM "+table+" WHERE (?='' OR name LIKE '%'||?||'%') ORDER BY name COLLATE NOCASE LIMIT 15").bind(q,q).all();
+    return json(results.map(x=>x.name));
+  }
+  const imagePath=url.pathname.match(/^\/api\/films\/(\d+)\/images(?:\/(\d+))?(?:\/(primary))?$/);
+  if(imagePath && ["POST","DELETE","PUT"].includes(request.method)){
+    const filmId=Number(imagePath[1]),imageId=Number(imagePath[2]||0);
+    if(!can(user,"films.update"))return json({error:"مجوز ویرایش فیلم لازم است."},403);
+    const film=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(filmId).first();
+    if(!film)return json({error:"فیلم پیدا نشد."},404);
+    if(!env.IMAGES)return json({error:"فضای ذخیره‌سازی تصاویر هنوز فعال نشده است."},503);
+    if(request.method==="POST" && !imageId){
+      const form=await request.formData().catch(()=>null),file=form?.get("file");
+      if(!file || typeof file.arrayBuffer!=="function")return json({error:"فایل تصویر ارسال نشده است."},400);
+      if(file.size<1 || file.size>8388608)return json({error:"حجم تصویر باید حداکثر ۸ مگابایت باشد."},400);
+      const bytes=new Uint8Array(await file.slice(0,16).arrayBuffer());
+      let mime=null,ext=null;
+      if(bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff){mime="image/jpeg";ext="jpg";}
+      else if(bytes[0]===0x89&&bytes[1]===0x50&&bytes[2]===0x4e&&bytes[3]===0x47){mime="image/png";ext="png";}
+      else if(String.fromCharCode(...bytes.slice(0,4))==="RIFF"&&String.fromCharCode(...bytes.slice(8,12))==="WEBP"){mime="image/webp";ext="webp";}
+      if(!mime)return json({error:"فرمت تصویر باید JPG، PNG یا WebP باشد."},400);
+      const objectKey="films/"+filmId+"/"+randomToken()+"."+ext;
+      const current=await env.DB.prepare("SELECT COUNT(*) AS total FROM film_images WHERE film_id=?").bind(filmId).first();
+      await env.IMAGES.put(objectKey,file.stream(),{httpMetadata:{contentType:mime,cacheControl:"public, max-age=31536000, immutable"}});
+      const ins=await env.DB.prepare("INSERT INTO film_images(film_id,object_key,mime_type,size_bytes,alt_text,is_primary,sort_order) VALUES(?,?,?,?,?,?,?)").bind(filmId,objectKey,mime,file.size,String(form.get("alt_text")||"").slice(0,200),Number(current?.total||0)===0?1:0,Number(current?.total||0)).run();
+      return json({id:ins.meta.last_row_id,url:"/media/"+objectKey,is_primary:Number(current?.total||0)===0},201);
+    }
+    const existingImage=await env.DB.prepare("SELECT id,object_key FROM film_images WHERE id=? AND film_id=?").bind(imageId,filmId).first();
+    if(!existingImage)return json({error:"تصویر پیدا نشد."},404);
+    if(request.method==="DELETE"){
+      await env.IMAGES.delete(existingImage.object_key);
+      await env.DB.prepare("DELETE FROM film_images WHERE id=?").bind(imageId).run();
+      const primary=await env.DB.prepare("SELECT id FROM film_images WHERE film_id=? ORDER BY sort_order,id LIMIT 1").bind(filmId).first();
+      if(primary)await env.DB.prepare("UPDATE film_images SET is_primary=1 WHERE id=?").bind(primary.id).run();
+      return json({ok:true});
+    }
+    if(request.method==="PUT" && imagePath[3]==="primary"){
+      await env.DB.prepare("UPDATE film_images SET is_primary=0 WHERE film_id=?").bind(filmId).run();
+      await env.DB.prepare("UPDATE film_images SET is_primary=1 WHERE id=? AND film_id=?").bind(imageId,filmId).run();
+      return json({ok:true});
+    }
+  }
   const tokenPath=url.pathname.match(/^\/api\/tokens(?:\/(\d+))?$/);
   if(tokenPath && ["GET","POST","DELETE"].includes(request.method)) {
     if(!sessionUser || !can(sessionUser,"users.roles.manage")) return json({error:"مدیریت توکن‌ها فقط با نشست مدیر مجاز است."},403);
@@ -374,20 +449,21 @@ async function api(request, env, url) {
     if(!can(user,"films.create")) return json({error:"مجوز ثبت فیلم را ندارید."},403);
     const b=await request.json().catch(()=>null);
     if(!b) return json({error:"داده نامعتبر است."},400);
-    const genres=[...new Set((b.genres||[]).map(x=>String(x).trim()).filter(Boolean))];
-    const actors=[...new Set((b.actors||[]).map(x=>String(x).trim()).filter(Boolean))];
+    const genres=uniqueNames(b.genres),actors=uniqueNames(b.actors),primary=String(b.primary_genre||genres[0]||"").trim(),links=normalizeLinks(b.links);
     if(!b.title_fa?.trim()||!b.title_original?.trim()||!Number.isInteger(b.release_year)||b.release_year<1895||b.release_year>2100) return json({error:"عنوان و سال انتشار معتبر الزامی است."},400);
-    if(!Number.isFinite(b.imdb_rating)||b.imdb_rating<7||b.imdb_rating>10) return json({error:"امتیاز IMDb باید حداقل ۷ و حداکثر ۱۰ باشد."},400);
+    if(!validImdbRating(b.imdb_rating)) return json({error:"امتیاز IMDb باید بین ۷٫۰ تا ۱۰٫۰ و حداکثر با یک رقم اعشار باشد."},400);
     if(b.is_animation===true) return json({error:"ثبت فیلم انیمیشنی مجاز نیست."},400);
-    if(genres.length<1||genres.length>3||!b.primary_genre||norm(genres[0])!==norm(b.primary_genre)) return json({error:"یک تا سه ژانر لازم است و ژانر اول باید ژانر اصلی باشد."},400);
-    if(["romance","romantic","عاشقانه"].includes(norm(b.primary_genre))) return json({error:"ژانر اصلی عاشقانه قابل قبول نیست."},400);
-    if(actors.length>2) return json({error:"حداکثر دو بازیگر اصلی مجاز است."},400);
+    if(!genres.length||norm(genres[0])!==norm(primary)) return json({error:"حداقل یک ژانر لازم است و ژانر اول باید ژانر اصلی باشد."},400);
+    if(["romance","romantic","عاشقانه"].includes(norm(primary))) return json({error:"ژانر اصلی عاشقانه قابل قبول نیست."},400);
+    if(links===null) return json({error:"هر لینک باید عنوان، کیفیت، نشانی معتبر و نوع صوت داشته باشد."},400);
     if(b.imdb_url) { try { const u=new URL(b.imdb_url); if(u.protocol!=="https:"||u.hostname!=="www.imdb.com"||!/^\/title\/tt[0-9]+\/?$/.test(u.pathname)) throw new Error("invalid"); } catch { return json({error:"لینک IMDb معتبر نیست."},400); } }
     try {
-      const ins=await env.DB.prepare("INSERT INTO films(title_fa,title_original,release_year,imdb_rating,imdb_url,director,country,runtime_minutes,dubbed_fa,synopsis,is_animation) VALUES(?,?,?,?,?,?,?,?,?,?,0)").bind(b.title_fa.trim(),b.title_original.trim(),b.release_year,b.imdb_rating,b.imdb_url||null,b.director||null,b.country||null,b.runtime_minutes||null,["yes","no","unknown"].includes(b.dubbed_fa)?b.dubbed_fa:"unknown",b.synopsis||null).run();
+      const director=String(b.director||"").trim(),directorId=director?await resolveNamedId(env.DB,"directors",director):null;
+      const ins=await env.DB.prepare("INSERT INTO films(title_fa,title_original,release_year,imdb_rating,imdb_url,director,director_id,country,runtime_minutes,dubbed_fa,synopsis,is_animation) VALUES(?,?,?,?,?,?,?,?,?,?,?,0)").bind(b.title_fa.trim(),b.title_original.trim(),b.release_year,b.imdb_rating,b.imdb_url||null,director||null,directorId,b.country||null,b.runtime_minutes||null,["yes","no","unknown"].includes(b.dubbed_fa)?b.dubbed_fa:"unknown",b.synopsis||null).run();
       const id=ins.meta.last_row_id;
-      for(let i=0;i<genres.length;i++){let g=await env.DB.prepare("SELECT id FROM genres WHERE name=?").bind(genres[i]).first();if(!g){const r=await env.DB.prepare("INSERT INTO genres(name) VALUES(?)").bind(genres[i]).run();g={id:r.meta.last_row_id}}await env.DB.prepare("INSERT INTO film_genres(film_id,genre_id,is_primary) VALUES(?,?,?)").bind(id,g.id,i===0?1:0).run()}
-      for(let i=0;i<actors.length;i++){let a=await env.DB.prepare("SELECT id FROM actors WHERE name=?").bind(actors[i]).first();if(!a){const r=await env.DB.prepare("INSERT INTO actors(name) VALUES(?)").bind(actors[i]).run();a={id:r.meta.last_row_id}}await env.DB.prepare("INSERT INTO film_actors(film_id,actor_id,position) VALUES(?,?,?)").bind(id,a.id,i+1).run()}
+      for(let i=0;i<genres.length;i++){const entityId=await resolveNamedId(env.DB,"genres",genres[i]);await env.DB.prepare("INSERT INTO film_genres(film_id,genre_id,is_primary) VALUES(?,?,?)").bind(id,entityId,norm(genres[i])===norm(primary)?1:0).run();}
+      for(let i=0;i<actors.length;i++){const entityId=await resolveNamedId(env.DB,"actors",actors[i]);await env.DB.prepare("INSERT INTO film_actors(film_id,actor_id,position) VALUES(?,?,?)").bind(id,entityId,i+1).run();}
+      await replaceFilmLinks(env.DB,id,links);
       await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(id,"create").run();
       return json({id},201);
     } catch(e) { return json({error:String(e).includes("UNIQUE")?"این فیلم قبلاً ثبت شده است.":"ثبت فیلم انجام نشد."},400); }
@@ -396,19 +472,22 @@ async function api(request, env, url) {
     if(!can(user,"films.update"))return json({error:"مجوز ویرایش فیلم را ندارید."},403);
     const id=Number(filmById[1]),b=await request.json().catch(()=>null);
     if(!b)return json({error:"داده نامعتبر است."},400);
-    const genres=[...new Set((b.genres||[]).map(x=>String(x).trim()).filter(Boolean))],actors=[...new Set((b.actors||[]).map(x=>String(x).trim()).filter(Boolean))];
+    const genres=uniqueNames(b.genres),actors=uniqueNames(b.actors),primary=String(b.primary_genre||genres[0]||"").trim(),links=normalizeLinks(b.links);
     if(!b.title_fa?.trim()||!b.title_original?.trim()||!Number.isInteger(b.release_year)||b.release_year<1895||b.release_year>2100)return json({error:"عنوان و سال انتشار معتبر الزامی است."},400);
-    if(!Number.isFinite(b.imdb_rating)||b.imdb_rating<7||b.imdb_rating>10)return json({error:"امتیاز IMDb باید بین ۷ تا ۱۰ باشد."},400);
-    if(genres.length<1||genres.length>3||!b.primary_genre||norm(genres[0])!==norm(b.primary_genre))return json({error:"یک تا سه ژانر لازم است و ژانر اول باید ژانر اصلی باشد."},400);
-    if(["romance","romantic","عاشقانه"].includes(norm(b.primary_genre)))return json({error:"ژانر اصلی عاشقانه قابل قبول نیست."},400);
-    if(actors.length>2)return json({error:"حداکثر دو بازیگر اصلی مجاز است."},400);
+    if(!validImdbRating(b.imdb_rating))return json({error:"امتیاز IMDb باید بین ۷٫۰ تا ۱۰٫۰ و حداکثر با یک رقم اعشار باشد."},400);
+    if(!genres.length||norm(genres[0])!==norm(primary))return json({error:"حداقل یک ژانر لازم است و ژانر اول باید ژانر اصلی باشد."},400);
+    if(["romance","romantic","عاشقانه"].includes(norm(primary)))return json({error:"ژانر اصلی عاشقانه قابل قبول نیست."},400);
+    if(links===null)return json({error:"هر لینک باید عنوان، کیفیت، نشانی معتبر و نوع صوت داشته باشد."},400);
     if(b.imdb_url){try{const u=new URL(b.imdb_url);if(u.protocol!=="https:"||u.hostname!=="www.imdb.com"||!/^\/title\/tt[0-9]+\/?$/.test(u.pathname))throw new Error("invalid")}catch{return json({error:"لینک IMDb معتبر نیست."},400)}}
     const existing=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(id).first();if(!existing)return json({error:"فیلم پیدا نشد."},404);
     try{
-      await env.DB.prepare("UPDATE films SET title_fa=?,title_original=?,release_year=?,imdb_rating=?,imdb_url=?,director=?,country=?,dubbed_fa=? WHERE id=?").bind(b.title_fa.trim(),b.title_original.trim(),b.release_year,b.imdb_rating,b.imdb_url||null,b.director||null,b.country||null,["yes","no","unknown"].includes(b.dubbed_fa)?b.dubbed_fa:"unknown",id).run();
-      await env.DB.prepare("DELETE FROM film_genres WHERE film_id=?").bind(id).run();await env.DB.prepare("DELETE FROM film_actors WHERE film_id=?").bind(id).run();
-      for(let i=0;i<genres.length;i++){let g=await env.DB.prepare("SELECT id FROM genres WHERE name=?").bind(genres[i]).first();if(!g){const r=await env.DB.prepare("INSERT INTO genres(name) VALUES(?)").bind(genres[i]).run();g={id:r.meta.last_row_id}}await env.DB.prepare("INSERT INTO film_genres(film_id,genre_id,is_primary) VALUES(?,?,?)").bind(id,g.id,i===0?1:0).run()}
-      for(let i=0;i<actors.length;i++){let a=await env.DB.prepare("SELECT id FROM actors WHERE name=?").bind(actors[i]).first();if(!a){const r=await env.DB.prepare("INSERT INTO actors(name) VALUES(?)").bind(actors[i]).run();a={id:r.meta.last_row_id}}await env.DB.prepare("INSERT INTO film_actors(film_id,actor_id,position) VALUES(?,?,?)").bind(id,a.id,i+1).run()}
+      const director=String(b.director||"").trim(),directorId=director?await resolveNamedId(env.DB,"directors",director):null;
+      await env.DB.prepare("UPDATE films SET title_fa=?,title_original=?,release_year=?,imdb_rating=?,imdb_url=?,director=?,director_id=?,country=?,dubbed_fa=? WHERE id=?").bind(b.title_fa.trim(),b.title_original.trim(),b.release_year,b.imdb_rating,b.imdb_url||null,director||null,directorId,b.country||null,["yes","no","unknown"].includes(b.dubbed_fa)?b.dubbed_fa:"unknown",id).run();
+      await env.DB.prepare("DELETE FROM film_genres WHERE film_id=?").bind(id).run();
+      await env.DB.prepare("DELETE FROM film_actors WHERE film_id=?").bind(id).run();
+      for(let i=0;i<genres.length;i++){const entityId=await resolveNamedId(env.DB,"genres",genres[i]);await env.DB.prepare("INSERT INTO film_genres(film_id,genre_id,is_primary) VALUES(?,?,?)").bind(id,entityId,norm(genres[i])===norm(primary)?1:0).run();}
+      for(let i=0;i<actors.length;i++){const entityId=await resolveNamedId(env.DB,"actors",actors[i]);await env.DB.prepare("INSERT INTO film_actors(film_id,actor_id,position) VALUES(?,?,?)").bind(id,entityId,i+1).run();}
+      await replaceFilmLinks(env.DB,id,links||[]);
       await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(id,"update").run();return json({ok:true,id});
     }catch{return json({error:"ویرایش فیلم انجام نشد."},400)}
   }
