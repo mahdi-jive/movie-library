@@ -237,7 +237,8 @@ async function api(request, env, url) {
     await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("role_permissions_updated:"+role.name+":by:"+user.id).run();
     return json({ok:true});
   }
-  if (request.method==="POST" && url.pathname==="/api/films") {\n    if(!can(user,"films.create")) return json({error:"مجوز ثبت فیلم را ندارید."},403);
+  if (request.method==="POST" && url.pathname==="/api/films") {
+    if(!can(user,"films.create")) return json({error:"مجوز ثبت فیلم را ندارید."},403);
     const b=await request.json().catch(()=>null);
     if(!b) return json({error:"داده نامعتبر است."},400);
     const genres=[...new Set((b.genres||[]).map(x=>String(x).trim()).filter(Boolean))];
