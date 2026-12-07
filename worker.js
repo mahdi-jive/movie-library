@@ -18,7 +18,7 @@ dialog{border:0;padding:0;border-radius:22px;width:min(440px,calc(100% - 28px));
 @media(max-width:390px){.brand p{display:none}.top-inner{align-items:center}.filter-bottom{grid-template-columns:1fr}.intro{align-items:flex-start;flex-direction:column}}
 </style></head>
 <body>
-<header class="topbar"><div class="top-inner"><div class="brand"><div class="brand-mark">▣</div><div><h1>بانک اطلاعات فیلم</h1><p>مجموعه‌ای منتخب از سینمای جهان</p></div></div><button class="btn btn-ghost" id="open-login" type="button">♙ ورود مدیر</button></div></header>
+<header class="topbar"><div class="top-inner"><div class="brand"><div class="brand-mark">▣</div><div><h1>بانک اطلاعات فیلم</h1><p>مجموعه‌ای منتخب از سینمای جهان</p></div></div><button class="btn btn-ghost" id="open-login" type="button">♙ ورود</button></div></header>
 <main class="container">
 <section class="intro"><div><h2>کشف فیلم‌های برتر</h2><p>جستجو و مرور فیلم‌ها بر اساس سال، ژانر و امتیاز</p></div></section>
 <section class="surface filter-panel"><div class="filters"><input class="field" id="q" placeholder="⌕  جستجوی عنوان، کارگردان، بازیگر یا ژانر"><select class="field" id="year"><option value="">همه سال‌ها</option></select><select class="field" id="genre"><option value="">همه ژانرها</option></select></div><div class="filter-bottom"><select class="field" id="dub"><option value="">وضعیت دوبله: همه</option><option value="yes">دوبله دارد</option><option value="no">دوبله ندارد</option><option value="unknown">نامشخص</option></select><select class="field" id="sort"><option value="year">مرتب‌سازی: جدیدترین سال</option><option value="rating">بالاترین امتیاز</option><option value="title">عنوان</option></select></div></section>
@@ -33,7 +33,7 @@ dialog{border:0;padding:0;border-radius:22px;width:min(440px,calc(100% - 28px));
 <div class="wide admin-actions"><button class="btn btn-primary" type="submit">＋ ثبت فیلم</button><span id="msg" class="muted" role="status"></span></div>
 </form></section>
 </main>
-<dialog id="login-dialog"><div class="login-card"><div class="login-top"><div class="login-icon">♙</div><button type="button" class="close-btn" id="close-login" aria-label="بستن">×</button></div><h2>ورود به پنل مدیریت</h2><p class="sub">برای مدیریت و افزودن فیلم‌ها وارد حساب مدیر شوید.</p><a class="btn btn-primary" style="width:100%;margin-top:4px;padding:13px" href="/auth/github">ورود با GitHub</a><p class="sub" style="text-align:center;margin:14px 0 0">فقط حساب GitHub متصل به ایمیل مالک سایت مجاز است.</p><p id="login-msg" class="login-message muted" role="status"></p></div></dialog>
+<dialog id="login-dialog"><div class="login-card"><div class="login-top"><div class="login-icon">♙</div><button type="button" class="close-btn" id="close-login" aria-label="بستن">×</button></div><h2>ورود</h2><p class="sub">برای ادامه با حساب GitHub خود وارد شوید.</p><a class="btn btn-primary" style="width:100%;margin-top:4px;padding:13px" href="/auth/github">ورود با GitHub</a><p class="sub" style="text-align:center;margin:14px 0 0">فقط حساب GitHub متصل به ایمیل مالک سایت مجاز است.</p><p id="login-msg" class="login-message muted" role="status"></p></div></dialog>
 <script>
 const $=s=>document.querySelector(s);let films=[];const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dialog=$('#login-dialog');$('#open-login').onclick=()=>dialog.showModal();$('#close-login').onclick=()=>dialog.close();dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});const authError=new URLSearchParams(location.search).get('auth');if(authError==='github_failed'){$('#login-msg').textContent='ورود با GitHub ناموفق بود؛ دسترسی حساب را بررسی کنید.';dialog.showModal();history.replaceState({},'',location.pathname)}
@@ -112,11 +112,10 @@ async function githubAuth(request, env, url) {
       const now=Math.floor(Date.now()/1000), sessionToken=randomToken()+randomToken();
       await env.DB.prepare("INSERT INTO admin_sessions(id,expires_at,created_at) VALUES(?,?,?)").bind(await hash(sessionToken),now+86400,now).run();
       await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("github_login:"+String(githubUser.id||"unknown")).run();
-      return new Response(null,{status:302,headers:{
-        "location":url.origin+"/",
-        "cache-control":"no-store",
-        "set-cookie":[clearState,"ml_session="+sessionToken+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400"]
-      }});
+      const responseHeaders=new Headers({"location":url.origin+"/","cache-control":"no-store"});
+      responseHeaders.append("set-cookie",clearState);
+      responseHeaders.append("set-cookie","ml_session="+sessionToken+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400");
+      return new Response(null,{status:302,headers:responseHeaders});
     } catch(e) {
       return new Response("احراز هویت GitHub انجام نشد. کمی بعد دوباره تلاش کنید.",{status:502,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
     }
