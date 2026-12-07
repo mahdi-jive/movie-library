@@ -1,3 +1,5 @@
+CREATE TABLE directors (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
+CREATE UNIQUE INDEX ux_directors_name_normalized ON directors(lower(trim(name)));
 CREATE TABLE films (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  title_fa TEXT NOT NULL,
@@ -6,6 +8,7 @@ CREATE TABLE films (
  imdb_rating REAL NOT NULL CHECK(imdb_rating BETWEEN 7 AND 10),
  imdb_url TEXT,
  director TEXT,
+ director_id INTEGER REFERENCES directors(id),
  country TEXT,
  runtime_minutes INTEGER,
  dubbed_fa TEXT NOT NULL DEFAULT 'unknown' CHECK(dubbed_fa IN ('yes','no','unknown')),
@@ -27,10 +30,12 @@ CREATE TABLE actors (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UN
 CREATE TABLE film_actors (
  film_id INTEGER NOT NULL REFERENCES films(id) ON DELETE CASCADE,
  actor_id INTEGER NOT NULL REFERENCES actors(id),
- position INTEGER NOT NULL CHECK(position BETWEEN 1 AND 2),
- PRIMARY KEY(film_id,actor_id),
- UNIQUE(film_id,position)
+ position INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(film_id,actor_id)
 );
+CREATE INDEX ix_film_actors_order ON film_actors(film_id,position);
+CREATE UNIQUE INDEX ux_actors_name_normalized ON actors(lower(trim(name)));
+CREATE UNIQUE INDEX ux_genres_name_normalized ON genres(lower(trim(name)));
 CREATE TABLE users (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  auth_provider TEXT NOT NULL,
@@ -81,3 +86,36 @@ CREATE TABLE auth_rate_limits (
  updated_at INTEGER NOT NULL
 );
 CREATE INDEX ix_auth_rate_limits_updated_at ON auth_rate_limits(updated_at);
+
+CREATE TABLE film_links (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ film_id INTEGER NOT NULL REFERENCES films(id) ON DELETE CASCADE,
+ title TEXT NOT NULL,
+ quality TEXT NOT NULL,
+ url TEXT NOT NULL,
+ audio_type TEXT NOT NULL CHECK(audio_type IN ('original','dubbed')),
+ sort_order INTEGER NOT NULL DEFAULT 0,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX ix_film_links_film_id ON film_links(film_id,sort_order,id);
+
+CREATE TABLE film_images (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ film_id INTEGER NOT NULL REFERENCES films(id) ON DELETE CASCADE,
+ object_key TEXT NOT NULL UNIQUE,
+ mime_type TEXT NOT NULL CHECK(mime_type IN ('image/jpeg','image/png','image/webp')),
+ size_bytes INTEGER NOT NULL CHECK(size_bytes BETWEEN 1 AND 8388608),
+ alt_text TEXT,
+ is_primary INTEGER NOT NULL DEFAULT 0 CHECK(is_primary IN (0,1)),
+ sort_order INTEGER NOT NULL DEFAULT 0,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX ix_film_images_film_id ON film_images(film_id,sort_order,id);
+CREATE UNIQUE INDEX ux_film_primary_image ON film_images(film_id) WHERE is_primary=1;
+
+CREATE TRIGGER validate_film_rating_insert BEFORE INSERT ON films
+WHEN NEW.imdb_rating<7 OR NEW.imdb_rating>10 OR abs(NEW.imdb_rating*10-round(NEW.imdb_rating*10))>0.000001
+BEGIN SELECT RAISE(ABORT,'IMDb rating must be between 7.0 and 10.0 with one decimal place'); END;
+CREATE TRIGGER validate_film_rating_update BEFORE UPDATE OF imdb_rating ON films
+WHEN NEW.imdb_rating<7 OR NEW.imdb_rating>10 OR abs(NEW.imdb_rating*10-round(NEW.imdb_rating*10))>0.000001
+BEGIN SELECT RAISE(ABORT,'IMDb rating must be between 7.0 and 10.0 with one decimal place'); END;
