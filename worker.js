@@ -119,7 +119,7 @@ async function loadFilmDetail(id){
 function changePublicPage(page,push=true){publicPage=Math.max(1,Math.min(publicTotalPages,Number(page)||1));writePublicUrl(push);loadPublic()}
 $('#public-films').addEventListener('click',e=>{const a=e.target.closest('[data-open-film]');if(!a)return;e.preventDefault();writePublicUrl(true,a.dataset.openFilm);loadPublic()});
 $('#detail-back').onclick=()=>{const p=currentPublicParams();const next=location.pathname+(p.toString()?'?'+p.toString():'');history.pushState({},'',next);loadPublic()};
-$('#share-list').onclick=shareCurrentUrl;
+$('#share-list').onclick=()=>{writePublicUrl(false);shareCurrentUrl()};
 $('#public-prev').onclick=()=>changePublicPage(publicPage-1);
 $('#public-next').onclick=()=>changePublicPage(publicPage+1);
 $('#public-go').onclick=()=>changePublicPage($('#public-page-go').value);
