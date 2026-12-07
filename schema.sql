@@ -125,11 +125,16 @@ CREATE TABLE awards (
  name TEXT NOT NULL
 );
 CREATE UNIQUE INDEX ux_awards_name_normalized ON awards(lower(trim(name)));
+CREATE TABLE award_categories (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ award_id INTEGER NOT NULL REFERENCES awards(id),
+ name TEXT NOT NULL
+);
+CREATE UNIQUE INDEX ux_award_categories_name_normalized ON award_categories(award_id,lower(trim(name)));
 CREATE TABLE film_awards (
  film_id INTEGER NOT NULL REFERENCES films(id) ON DELETE CASCADE,
- award_id INTEGER NOT NULL REFERENCES awards(id),
+ award_category_id INTEGER NOT NULL REFERENCES award_categories(id),
  award_year INTEGER NOT NULL CHECK(award_year BETWEEN 1800 AND 2100),
- category TEXT NOT NULL DEFAULT '',
- PRIMARY KEY(film_id,award_id,award_year,category)
+ PRIMARY KEY(film_id,award_category_id,award_year)
 );
-CREATE INDEX ix_film_awards_film_id ON film_awards(film_id,award_year DESC,award_id);
+CREATE INDEX ix_film_awards_film_id ON film_awards(film_id,award_year DESC,award_category_id);
