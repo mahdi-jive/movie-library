@@ -1,0 +1,14 @@
+name: Validate
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check src/index.js && node --check src/routes/api.js && node --check src/services/auth.js && node --check src/domain/film.js && node --check src/lib/http.js && node --check src/openapi.js && node --check public/assets/js/app.js

@@ -89,7 +89,11 @@ async function api(request, env, url) {
     const links=await env.DB.prepare("SELECT id,title,quality,url,audio_type,sort_order FROM film_links WHERE film_id=? ORDER BY sort_order,id").bind(id).all();
     const images=await env.DB.prepare("SELECT id,object_key,mime_type,size_bytes,alt_text,is_primary,sort_order FROM film_images WHERE film_id=? ORDER BY is_primary DESC,sort_order,id").bind(id).all();
     const awards=await env.DB.prepare("SELECT aw.name,fa.award_year AS year,ac.name AS category FROM film_awards fa JOIN award_categories ac ON ac.id=fa.award_category_id JOIN awards aw ON aw.id=ac.award_id WHERE fa.film_id=? ORDER BY fa.award_year DESC,aw.name,ac.name").bind(id).all();
-    return json({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name),links:links.results,awards:awards.results,images:images.results.map(x=>({...x,url:"/media/"+x.object_key}))});
+    const viewer=await authenticatedUser(request,env);
+    const ratingStats=await env.DB.prepare("SELECT ROUND(AVG(rating),1) AS average,COUNT(*) AS count FROM film_ratings WHERE film_id=?").bind(id).first();
+    const myRating=viewer?await env.DB.prepare("SELECT rating FROM film_ratings WHERE film_id=? AND user_id=?").bind(id,viewer.id).first():null;
+    const comments=await env.DB.prepare("SELECT c.id,c.body,c.created_at,u.display_name FROM film_comments c JOIN users u ON u.id=c.user_id WHERE c.film_id=? AND c.status='approved' ORDER BY c.created_at DESC,c.id DESC LIMIT 100").bind(id).all();
+    return json({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name),links:links.results,awards:awards.results,images:images.results.map(x=>({...x,url:"/media/"+x.object_key})),userRating:{average:ratingStats?.average||null,count:Number(ratingStats?.count||0),mine:myRating?.rating||null},comments:comments.results});
   }
   if (url.pathname==="/api/logout" && request.method==="POST") {
     const token=cookieValue(request,"ml_session");
@@ -98,6 +102,53 @@ async function api(request, env, url) {
   }
   const sessionUser=await currentUser(request,env);
   const user=await authenticatedUser(request,env);
+  const filmFeedbackPath=url.pathname.match(/^\/api\/films\/(\d+)\/(rating|comments)$/);
+  if(filmFeedbackPath && ["PUT","POST"].includes(request.method)){
+    const filmId=Number(filmFeedbackPath[1]),kind=filmFeedbackPath[2];
+    if(!user)return json({error:"برای ثبت امتیاز یا نظر ابتدا با GitHub وارد شوید."},401);
+    const film=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(filmId).first();
+    if(!film)return json({error:"فیلم پیدا نشد."},404);
+    const body=await request.json().catch(()=>null);
+    if(!body)return json({error:"داده ارسالی معتبر نیست."},400);
+    if(kind==="rating" && request.method==="PUT"){
+      const rating=Number(body.rating);
+      if(!Number.isInteger(rating)||rating<1||rating>10)return json({error:"امتیاز باید عدد صحیحی بین ۱ تا ۱۰ باشد."},400);
+      await env.DB.prepare("INSERT INTO film_ratings(film_id,user_id,rating) VALUES(?,?,?) ON CONFLICT(film_id,user_id) DO UPDATE SET rating=excluded.rating,updated_at=CURRENT_TIMESTAMP").bind(filmId,user.id,rating).run();
+      const stats=await env.DB.prepare("SELECT ROUND(AVG(rating),1) AS average,COUNT(*) AS count FROM film_ratings WHERE film_id=?").bind(filmId).first();
+      return json({ok:true,average:stats?.average,count:Number(stats?.count||0),mine:rating});
+    }
+    if(kind==="comments" && request.method==="POST"){
+      const comment=typeof body.body==="string"?body.body.trim():"";
+      if(comment.length<3||comment.length>2000)return json({error:"متن نظر باید بین ۳ تا ۲۰۰۰ کاراکتر باشد."},400);
+      const recent=await env.DB.prepare("SELECT id FROM film_comments WHERE user_id=? AND created_at>=datetime('now','-30 seconds') LIMIT 1").bind(user.id).first();
+      if(recent)return json({error:"برای ثبت نظر بعدی کمی صبر کنید."},429);
+      const saved=await env.DB.prepare("INSERT INTO film_comments(film_id,user_id,body,status) VALUES(?,?,?,'pending')").bind(filmId,user.id,comment).run();
+      return json({ok:true,id:saved.meta.last_row_id,message:"نظر شما پس از بررسی مدیر نمایش داده می‌شود."},201);
+    }
+  }
+  if(url.pathname==="/api/admin/comments" && request.method==="GET"){
+    if(!can(user,"comments.manage"))return json({error:"مجوز مدیریت نظرات را ندارید."},403);
+    const status=url.searchParams.get("status")||"pending";
+    if(!["pending","approved","rejected","all"].includes(status))return json({error:"وضعیت نظر معتبر نیست."},400);
+    const rows=await env.DB.prepare("SELECT c.id,c.film_id,c.body,c.status,c.created_at,u.display_name,f.title_fa,f.title_original FROM film_comments c JOIN users u ON u.id=c.user_id JOIN films f ON f.id=c.film_id WHERE (?='all' OR c.status=?) ORDER BY CASE c.status WHEN 'pending' THEN 0 ELSE 1 END,c.created_at DESC LIMIT 200").bind(status,status).all();
+    return json(rows.results);
+  }
+  const adminCommentPath=url.pathname.match(/^\/api\/admin\/comments\/(\d+)$/);
+  if(adminCommentPath && ["PATCH","DELETE"].includes(request.method)){
+    if(!can(user,"comments.manage"))return json({error:"مجوز مدیریت نظرات را ندارید."},403);
+    const commentId=Number(adminCommentPath[1]),existing=await env.DB.prepare("SELECT id,film_id FROM film_comments WHERE id=?").bind(commentId).first();
+    if(!existing)return json({error:"نظر پیدا نشد."},404);
+    if(request.method==="DELETE"){
+      await env.DB.prepare("DELETE FROM film_comments WHERE id=?").bind(commentId).run();
+      await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(existing.film_id,"comment_deleted:by:"+user.id).run();
+      return json({ok:true});
+    }
+    const body=await request.json().catch(()=>null),status=body?.status;
+    if(!["approved","rejected"].includes(status))return json({error:"وضعیت جدید باید تأیید یا رد باشد."},400);
+    await env.DB.prepare("UPDATE film_comments SET status=?,moderated_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(status,user.id,commentId).run();
+    await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(existing.film_id,"comment_"+status+":by:"+user.id).run();
+    return json({ok:true,status});
+  }
   if(url.pathname==="/api/v1/suggestions" && request.method==="GET"){
     if(!can(user,"films.create")&&!can(user,"films.update"))return json({error:"دسترسی مدیریتی لازم است."},403);
     const type=url.searchParams.get("type"),q=(url.searchParams.get("q")||"").trim().slice(0,80),tables={genre:"genres",actor:"actors",director:"directors",award:"awards"},table=tables[type];
