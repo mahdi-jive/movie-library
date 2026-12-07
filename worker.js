@@ -315,7 +315,7 @@ async function api(request, env, url) {
   const sessionUser=await currentUser(request,env);
   const user=await authenticatedUser(request,env);
   if(url.pathname==="/api/v1/suggestions" && request.method==="GET"){
-    if(!can(user,"films.create"))return json({error:"دسترسی مدیریتی لازم است."},403);
+    if(!can(user,"films.create")&&!can(user,"films.update"))return json({error:"دسترسی مدیریتی لازم است."},403);
     const type=url.searchParams.get("type"),q=(url.searchParams.get("q")||"").trim().slice(0,80),tables={genre:"genres",actor:"actors",director:"directors"},table=tables[type];
     if(!table)return json({error:"نوع پیشنهاد معتبر نیست."},400);
     const {results=[]}=await env.DB.prepare("SELECT name FROM "+table+" WHERE (?='' OR name LIKE '%'||?||'%') ORDER BY name COLLATE NOCASE LIMIT 15").bind(q,q).all();
@@ -324,7 +324,7 @@ async function api(request, env, url) {
   const imagePath=url.pathname.match(/^\/api\/films\/(\d+)\/images(?:\/(\d+))?(?:\/(primary))?$/);
   if(imagePath && ["POST","DELETE","PUT"].includes(request.method)){
     const filmId=Number(imagePath[1]),imageId=Number(imagePath[2]||0);
-    if(!can(user,"films.update"))return json({error:"مجوز ویرایش فیلم لازم است."},403);
+    if(request.method==="POST" ? (!can(user,"films.create")&&!can(user,"films.update")) : !can(user,"films.update"))return json({error:"مجوز ثبت یا ویرایش تصویر فیلم را ندارید."},403);
     const film=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(filmId).first();
     if(!film)return json({error:"فیلم پیدا نشد."},404);
     if(!env.IMAGES)return json({error:"فضای ذخیره‌سازی تصاویر هنوز فعال نشده است."},503);
