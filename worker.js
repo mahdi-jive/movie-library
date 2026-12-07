@@ -246,7 +246,8 @@ async function api(request, env, url) {
     for(const f of results){
       const g=await env.DB.prepare("SELECT g.name FROM genres g JOIN film_genres fg ON fg.genre_id=g.id WHERE fg.film_id=? ORDER BY fg.is_primary DESC,g.name").bind(f.id).all();
       const a=await env.DB.prepare("SELECT a.name FROM actors a JOIN film_actors fa ON fa.actor_id=a.id WHERE fa.film_id=? ORDER BY fa.position").bind(f.id).all();
-      items.push({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name)});
+      const image=await env.DB.prepare("SELECT '/media/'||object_key AS url FROM film_images WHERE film_id=? ORDER BY is_primary DESC,sort_order,id LIMIT 1").bind(f.id).first();
+      items.push({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name),primary_image_url:image?.url||null});
     }
     const years=await env.DB.prepare("SELECT DISTINCT release_year FROM films ORDER BY release_year DESC").all();
     const genres=await env.DB.prepare("SELECT DISTINCT name FROM genres ORDER BY name").all();
@@ -270,7 +271,8 @@ async function api(request, env, url) {
       const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM films f WHERE "+where).bind(...args).first();
       const {results=[]}=await env.DB.prepare("SELECT f.* FROM films f WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?").bind(...args,pageSize,(page-1)*pageSize).all();
       const items=[];
-      for(const f of results){const g=await env.DB.prepare("SELECT g.name FROM genres g JOIN film_genres fg ON fg.genre_id=g.id WHERE fg.film_id=? ORDER BY fg.is_primary DESC,g.name").bind(f.id).all();const a=await env.DB.prepare("SELECT a.name FROM actors a JOIN film_actors fa ON fa.actor_id=a.id WHERE fa.film_id=? ORDER BY fa.position").bind(f.id).all();items.push({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name)});}
+      for(const f of results){const g=await env.DB.prepare("SELECT g.name FROM genres g JOIN film_genres fg ON fg.genre_id=g.id WHERE fg.film_id=? ORDER BY fg.is_primary DESC,g.name").bind(f.id).all();const a=await env.DB.prepare("SELECT a.name FROM actors a JOIN film_actors fa ON fa.actor_id=a.id WHERE fa.film_id=? ORDER BY fa.position").bind(f.id).all();const image=await env.DB.prepare("SELECT '/media/'||object_key AS url FROM film_images WHERE film_id=? ORDER BY is_primary DESC,sort_order,id LIMIT 1").bind(f.id).first();
+      items.push({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name),primary_image_url:image?.url||null});}
       const years=await env.DB.prepare("SELECT DISTINCT release_year FROM films ORDER BY release_year DESC").all();
       const genres=await env.DB.prepare("SELECT DISTINCT name FROM genres ORDER BY name").all();
       const stats=await env.DB.prepare("SELECT ROUND(AVG(imdb_rating),1) AS averageRating,MAX(release_year) AS latestYear FROM films").first();
@@ -282,7 +284,8 @@ async function api(request, env, url) {
     for (const f of results) {
       const g=await env.DB.prepare("SELECT g.name FROM genres g JOIN film_genres fg ON fg.genre_id=g.id WHERE fg.film_id=? ORDER BY fg.is_primary DESC,g.name").bind(f.id).all();
       const a=await env.DB.prepare("SELECT a.name FROM actors a JOIN film_actors fa ON fa.actor_id=a.id WHERE fa.film_id=? ORDER BY fa.position").bind(f.id).all();
-      out.push({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name)});
+      const image=await env.DB.prepare("SELECT '/media/'||object_key AS url FROM film_images WHERE film_id=? ORDER BY is_primary DESC,sort_order,id LIMIT 1").bind(f.id).first();
+      out.push({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name),primary_image_url:image?.url||null});
     }
     return json(out);
   }
@@ -292,7 +295,9 @@ async function api(request, env, url) {
     if(!f)return json({error:"فیلم پیدا نشد."},404);
     const g=await env.DB.prepare("SELECT g.name FROM genres g JOIN film_genres fg ON fg.genre_id=g.id WHERE fg.film_id=? ORDER BY fg.is_primary DESC,g.name").bind(id).all();
     const a=await env.DB.prepare("SELECT a.name FROM actors a JOIN film_actors fa ON fa.actor_id=a.id WHERE fa.film_id=? ORDER BY fa.position").bind(id).all();
-    return json({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name)});
+    const links=await env.DB.prepare("SELECT id,title,quality,url,audio_type,sort_order FROM film_links WHERE film_id=? ORDER BY sort_order,id").bind(id).all();
+    const images=await env.DB.prepare("SELECT id,object_key,mime_type,size_bytes,alt_text,is_primary,sort_order FROM film_images WHERE film_id=? ORDER BY is_primary DESC,sort_order,id").bind(id).all();
+    return json({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name),links:links.results,images:images.results.map(x=>({...x,url:"/media/"+x.object_key}))});
   }
   if (url.pathname==="/api/logout" && request.method==="POST") {
     const token=cookieValue(request,"ml_session");
@@ -494,6 +499,7 @@ async function api(request, env, url) {
   if(filmById && request.method==="DELETE"){
     if(!can(user,"films.delete"))return json({error:"مجوز حذف فیلم را ندارید."},403);
     const id=Number(filmById[1]),existing=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(id).first();if(!existing)return json({error:"فیلم پیدا نشد."},404);
+    if(env.IMAGES){const imageKeys=await env.DB.prepare("SELECT object_key FROM film_images WHERE film_id=?").bind(id).all();for(const image of imageKeys.results)await env.IMAGES.delete(image.object_key);}
     await env.DB.batch([env.DB.prepare("DELETE FROM film_genres WHERE film_id=?").bind(id),env.DB.prepare("DELETE FROM film_actors WHERE film_id=?").bind(id),env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(id,"delete"),env.DB.prepare("DELETE FROM films WHERE id=?").bind(id)]);
     return json({ok:true});
   }
@@ -504,6 +510,14 @@ export default { async fetch(request,env) {
   if(request.method==="OPTIONS") return new Response(null,{status:204});
   if(url.pathname==="/auth/github" || url.pathname==="/auth/github/callback") { const authResponse=await githubAuth(request,env,url); if(authResponse) return authResponse; }
   if(url.pathname==="/openapi.json" && request.method==="GET") return json(OPENAPI);
+  if(url.pathname.startsWith("/media/") && request.method==="GET"){
+    if(!env.IMAGES)return new Response("Image storage unavailable",{status:503});
+    let key;try{key=decodeURIComponent(url.pathname.slice("/media/".length));}catch{return new Response("Not found",{status:404});}
+    if(!key || key.includes("..") || key.startsWith("/"))return new Response("Not found",{status:404});
+    const object=await env.IMAGES.get(key);if(!object)return new Response("Not found",{status:404});
+    const headers=new Headers();object.writeHttpMetadata(headers);headers.set("etag",object.httpEtag);headers.set("x-content-type-options","nosniff");headers.set("cache-control","public, max-age=31536000, immutable");
+    return new Response(object.body,{headers});
+  }
   if(url.pathname.startsWith("/api/")) return api(request,env,url);
   if(url.pathname==="/" && request.method==="GET") return new Response(HTML,{headers:{"content-type":"text/html; charset=utf-8","x-content-type-options":"nosniff","referrer-policy":"strict-origin-when-cross-origin","content-security-policy":"default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"}});
   return new Response("Not found",{status:404});
