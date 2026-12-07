@@ -402,6 +402,17 @@ async function githubAuth(request, env, url) {
   }
   return null;
 }
+OPENAPI.paths["/api/v1/films"].get.parameters.find(x=>x.name==="q").description="جستجوی کلی در تمام اطلاعات فیلم، از جمله خلاصه داستان، جوایز و لینک‌ها";
+OPENAPI.paths["/api/v1/films"].get.parameters.find(x=>x.name==="sort").schema.enum.push("title_desc");
+OPENAPI.paths["/api/v1/films"].get.parameters.push(
+ ...["titleFa","titleOriginal","director","actor","country","synopsis","award","link","imdbUrl"].map(name=>({name,in:"query",schema:{type:"string"}})),
+ ...["yearFrom","yearTo","runtimeMin","runtimeMax"].map(name=>({name,in:"query",schema:{type:"integer"}})),
+ ...["ratingMin","ratingMax"].map(name=>({name,in:"query",schema:{type:"number",minimum:1,maximum:10,multipleOf:0.1}}))
+);
+OPENAPI.components.schemas.Film.properties.synopsis={type:["string","null"],maxLength:5000};
+OPENAPI.components.schemas.Film.properties.runtime_minutes={type:["integer","null"],minimum:1,maximum:600};
+OPENAPI.components.schemas.FilmInput.properties.synopsis={type:"string",maxLength:5000};
+OPENAPI.components.schemas.FilmInput.properties.awards={type:"array",items:{type:"object",required:["name","year"],properties:{name:{type:"string",maxLength:120},year:{type:"integer",minimum:1800,maximum:2100,description:"Must not be in the future."},category:{type:"string",maxLength:160}}}};
 async function api(request, env, url) {
   const bearerHeader=request.headers.get("Authorization")||"";
   const usesBearer=/^Bearer\s+mlv1_[A-Za-z0-9_-]+$/i.test(bearerHeader);
