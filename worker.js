@@ -1,3 +1,4 @@
+const OPENAPI = {"openapi":"3.1.0","info":{"title":"Movie Library API","version":"1.0.0","description":"API مستقل کتابخانه فیلم؛ فهرست عمومی و عملیات مدیریتی مبتنی بر مجوز."},"servers":[{"url":"https://movie-library.buildordev.workers.dev"}],"components":{"securitySchemes":{"BearerAuth":{"type":"http","scheme":"bearer","bearerFormat":"MovieLibrary API Token"},"BrowserSession":{"type":"apiKey","in":"cookie","name":"ml_session"}},"schemas":{"Film":{"type":"object","properties":{"id":{"type":"integer"},"title_fa":{"type":"string"},"title_original":{"type":"string"},"release_year":{"type":"integer"},"imdb_rating":{"type":"number"},"imdb_url":{"type":["string","null"]},"director":{"type":["string","null"]},"country":{"type":["string","null"]},"dubbed_fa":{"type":"string","enum":["yes","no","unknown"]},"genres":{"type":"array","items":{"type":"string"}},"actors":{"type":"array","items":{"type":"string"}}}},"FilmInput":{"type":"object","required":["title_fa","title_original","release_year","imdb_rating","genres","primary_genre"],"properties":{"title_fa":{"type":"string"},"title_original":{"type":"string"},"release_year":{"type":"integer","minimum":1895,"maximum":2100},"imdb_rating":{"type":"number","minimum":7,"maximum":10},"imdb_url":{"type":"string"},"director":{"type":"string"},"country":{"type":"string"},"genres":{"type":"array","minItems":1,"maxItems":3,"items":{"type":"string"}},"primary_genre":{"type":"string"},"actors":{"type":"array","maxItems":2,"items":{"type":"string"}},"dubbed_fa":{"type":"string","enum":["yes","no","unknown"]}}}}},"paths":{"/openapi.json":{"get":{"summary":"دریافت مشخصات OpenAPI","responses":{"200":{"description":"OpenAPI document"}}}},"/api/v1/films":{"get":{"summary":"فهرست صفحه‌بندی‌شده فیلم‌ها","parameters":[{"name":"page","in":"query","schema":{"type":"integer","default":1}},{"name":"pageSize","in":"query","schema":{"type":"integer","minimum":1,"maximum":100,"default":20}},{"name":"q","in":"query","schema":{"type":"string"}},{"name":"year","in":"query","schema":{"type":"integer"}},{"name":"genre","in":"query","schema":{"type":"string"}},{"name":"dubbed","in":"query","schema":{"type":"string","enum":["yes","no","unknown"]}},{"name":"sort","in":"query","schema":{"type":"string","enum":["release_year_desc","release_year_asc","imdb_rating_desc","imdb_rating_asc","title_asc"]}},{"name":"admin","in":"query","schema":{"type":"string","enum":["1"]}}],"responses":{"200":{"description":"صفحه فیلم‌ها"},"403":{"description":"نیازمند مجوز films.create در حالت admin"}}},"post":{"summary":"ثبت فیلم","security":[{"BearerAuth":[]}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/FilmInput"}}}},"responses":{"201":{"description":"فیلم ثبت شد"},"401":{"description":"توکن نامعتبر"},"403":{"description":"مجوز films.create لازم است"}}}},"/api/v1/films/{id}":{"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"get":{"summary":"جزئیات فیلم","responses":{"200":{"description":"جزئیات فیلم"},"404":{"description":"یافت نشد"}}},"put":{"summary":"ویرایش فیلم","security":[{"BearerAuth":[]}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/FilmInput"}}}},"responses":{"200":{"description":"ویرایش شد"},"403":{"description":"مجوز films.update لازم است"}}},"delete":{"summary":"حذف فیلم","security":[{"BearerAuth":[]}],"responses":{"200":{"description":"حذف شد"},"403":{"description":"مجوز films.delete لازم است"}}}},"/api/tokens":{"get":{"summary":"فهرست توکن‌های کاربر جاری","security":[{"BrowserSession":[]}],"responses":{"200":{"description":"فهرست توکن‌ها"}}},"post":{"summary":"ساخت توکن API","security":[{"BrowserSession":[]}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["name"],"properties":{"name":{"type":"string","maxLength":80},"expiresInDays":{"type":"integer","minimum":1,"maximum":365,"default":90}}}}}},"responses":{"201":{"description":"توکن؛ فقط در این پاسخ نمایش داده می‌شود"}}}},"/api/tokens/{id}":{"delete":{"summary":"لغو توکن API","security":[{"BrowserSession":[]}],"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"توکن لغو شد"}}}}}};
 const HTML = String.raw`<!doctype html>
 <html lang="fa" dir="rtl">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111a2b"><title>بانک فیلم | CineVault</title>
@@ -56,6 +57,20 @@ async function currentUser(request, env) {
   const tokenHash = await hash(token);
   const row = await env.DB.prepare("SELECT u.id,u.auth_provider,u.provider_user_id,u.email,u.display_name FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.expires_at>?").bind(tokenHash,Math.floor(Date.now()/1000)).first();
   if (!row) return null;
+  const roles=await env.DB.prepare("SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? ORDER BY r.name").bind(row.id).all();
+  const permissions=await env.DB.prepare("SELECT DISTINCT p.name FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=? ORDER BY p.name").bind(row.id).all();
+  return {...row,roles:roles.results.map(x=>x.name),permissions:permissions.results.map(x=>x.name)};
+}
+async function authenticatedUser(request,env) {
+  const auth=request.headers.get("Authorization")||"";
+  const match=auth.match(/^Bearer\\s+(mlv1_[A-Za-z0-9_-]+)$/i);
+  if(!match) return currentUser(request,env);
+  const tokenHash=await hash(match[1]), now=Math.floor(Date.now()/1000);
+  const token=await env.DB.prepare("SELECT user_id FROM api_tokens WHERE token_hash=? AND revoked_at IS NULL AND expires_at>?").bind(tokenHash,now).first();
+  if(!token) return null;
+  await env.DB.prepare("UPDATE api_tokens SET last_used_at=? WHERE token_hash=?").bind(now,tokenHash).run();
+  const row=await env.DB.prepare("SELECT id,auth_provider,provider_user_id,email,display_name FROM users WHERE id=?").bind(token.user_id).first();
+  if(!row) return null;
   const roles=await env.DB.prepare("SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? ORDER BY r.name").bind(row.id).all();
   const permissions=await env.DB.prepare("SELECT DISTINCT p.name FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=? ORDER BY p.name").bind(row.id).all();
   return {...row,roles:roles.results.map(x=>x.name),permissions:permissions.results.map(x=>x.name)};
@@ -141,10 +156,39 @@ async function githubAuth(request, env, url) {
   return null;
 }
 async function api(request, env, url) {
-  if (["POST","PUT","PATCH","DELETE"].includes(request.method) && request.headers.get("Origin") !== new URL(request.url).origin) return json({error:"درخواست نامعتبر است."},403);
+  const bearerHeader=request.headers.get("Authorization")||"";
+  const usesBearer=/^Bearer\\s+\\S+$/i.test(bearerHeader);
+  if (["POST","PUT","PATCH","DELETE"].includes(request.method) && !usesBearer && request.headers.get("Origin") !== new URL(request.url).origin) return json({error:"درخواست نامعتبر است."},403);
+  if(request.method==="GET" && url.pathname==="/openapi.json") return json(OPENAPI);
+  if(request.method==="GET" && url.pathname==="/api/v1/films") {
+    const adminMode=url.searchParams.get("admin")==="1";
+    if(adminMode && !can(await authenticatedUser(request,env),"films.create")) return json({error:"دسترسی مدیریتی لازم است."},403);
+    const page=Math.max(1,Math.min(100000,Number(url.searchParams.get("page"))||1));
+    const pageSize=Math.max(1,Math.min(100,Number(url.searchParams.get("pageSize"))||20));
+    const q=(url.searchParams.get("q")||"").trim().slice(0,100);
+    const year=Number(url.searchParams.get("year"))||null;
+    const genre=(url.searchParams.get("genre")||"").trim().slice(0,80);
+    const dubbed=url.searchParams.get("dubbed")||"";
+    const sortMap={release_year_desc:"f.release_year DESC,f.id DESC",release_year_asc:"f.release_year ASC,f.id DESC",imdb_rating_desc:"f.imdb_rating DESC,f.release_year DESC",imdb_rating_asc:"f.imdb_rating ASC,f.release_year DESC",title_asc:"f.title_original COLLATE NOCASE ASC"};
+    const order=sortMap[url.searchParams.get("sort")]||sortMap.release_year_desc;
+    const where=["(?='' OR f.title_fa LIKE '%'||?||'%' OR f.title_original LIKE '%'||?||'%' OR COALESCE(f.director,'') LIKE '%'||?||'%' OR EXISTS(SELECT 1 FROM film_actors fa JOIN actors a ON a.id=fa.actor_id WHERE fa.film_id=f.id AND a.name LIKE '%'||?||'%'))","(? IS NULL OR f.release_year=?)","(?='' OR EXISTS(SELECT 1 FROM film_genres fg JOIN genres g ON g.id=fg.genre_id WHERE fg.film_id=f.id AND g.name=?))","(?='' OR f.dubbed_fa=?)"].join(" AND ");
+    const args=[q,q,q,q,q,year,year,genre,genre,dubbed,dubbed];
+    const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM films f WHERE "+where).bind(...args).first();
+    const {results=[]}=await env.DB.prepare("SELECT f.* FROM films f WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?").bind(...args,pageSize,(page-1)*pageSize).all();
+    const items=[];
+    for(const f of results){
+      const g=await env.DB.prepare("SELECT g.name FROM genres g JOIN film_genres fg ON fg.genre_id=g.id WHERE fg.film_id=? ORDER BY fg.is_primary DESC,g.name").bind(f.id).all();
+      const a=await env.DB.prepare("SELECT a.name FROM actors a JOIN film_actors fa ON fa.actor_id=a.id WHERE fa.film_id=? ORDER BY fa.position").bind(f.id).all();
+      items.push({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name)});
+    }
+    const years=await env.DB.prepare("SELECT DISTINCT release_year FROM films ORDER BY release_year DESC").all();
+    const genres=await env.DB.prepare("SELECT DISTINCT name FROM genres ORDER BY name").all();
+    const total=Number(count?.total||0);
+    return json({items,total,page,totalPages:Math.max(1,Math.ceil(total/pageSize)),pageSize,filters:{years:years.results.map(x=>x.release_year),genres:genres.results.map(x=>x.name)}});
+  }
   if (request.method==="GET" && url.pathname==="/api/films") {
     const adminMode=url.searchParams.get("admin")==="1";
-    if(adminMode && !can(await currentUser(request,env),"films.create")) return json({error:"دسترسی مدیریتی لازم است."},403);
+    if(adminMode && !can(await authenticatedUser(request,env),"films.create")) return json({error:"دسترسی مدیریتی لازم است."},403);
     if(adminMode) {
       const page=Math.max(1,Math.min(100000,Number(url.searchParams.get("page"))||1));
       const pageSize=Math.max(1,Math.min(100,Number(url.searchParams.get("pageSize"))||20));
@@ -175,7 +219,7 @@ async function api(request, env, url) {
     }
     return json(out);
   }
-  const filmById=url.pathname.match(/^\/api\/films\/(\d+)$/);
+  const filmById=url.pathname.match(/^\\/api\\/(?:v1\\/)?films\\/(\\d+)$/);
   if(filmById && request.method==="GET"){
     const id=Number(filmById[1]), f=await env.DB.prepare("SELECT * FROM films WHERE id=?").bind(id).first();
     if(!f)return json({error:"فیلم پیدا نشد."},404);
@@ -188,7 +232,34 @@ async function api(request, env, url) {
     if(token) await env.DB.prepare("DELETE FROM sessions WHERE id=?").bind(await hash(token)).run();
     return new Response("{}",{headers:{...cors,"set-cookie":"ml_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0"}});
   }
-  const user=await currentUser(request,env);
+  const sessionUser=await currentUser(request,env);
+  const user=await authenticatedUser(request,env);
+  const tokenPath=url.pathname.match(/^\\/api\\/tokens(?:\\/(\\d+))?$/);
+  if(tokenPath && ["GET","POST","DELETE"].includes(request.method)) {
+    if(!sessionUser || !can(sessionUser,"users.roles.manage")) return json({error:"مدیریت توکن‌ها فقط با نشست مدیر مجاز است."},403);
+    if(request.method==="GET") {
+      const {results=[]}=await env.DB.prepare("SELECT id,name,token_prefix,created_at,expires_at,last_used_at,revoked_at FROM api_tokens WHERE user_id=? ORDER BY id DESC").bind(sessionUser.id).all();
+      return json(results);
+    }
+    if(request.method==="POST") {
+      const body=await request.json().catch(()=>null);
+      const name=String(body?.name||"").trim().slice(0,80);
+      const days=body?.expiresInDays===undefined?90:Number(body.expiresInDays);
+      if(!name || !Number.isInteger(days) || days<1 || days>365) return json({error:"نام توکن و مدت اعتبار ۱ تا ۳۶۵ روز الزامی است."},400);
+      const rawToken="mlv1_"+randomToken();
+      const now=Math.floor(Date.now()/1000), expiresAt=now+days*86400;
+      const result=await env.DB.prepare("INSERT INTO api_tokens(user_id,name,token_prefix,token_hash,created_at,expires_at) VALUES(?,?,?,?,?,?)").bind(sessionUser.id,name,rawToken.slice(0,14),await hash(rawToken),now,expiresAt).run();
+      await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("api_token_created:"+result.meta.last_row_id+":by:"+sessionUser.id).run();
+      return json({id:result.meta.last_row_id,name,token:rawToken,tokenPrefix:rawToken.slice(0,14),expiresAt,warning:"این توکن فقط همین یک‌بار نمایش داده می‌شود؛ آن را محرمانه نگه دارید."},201);
+    }
+    const tokenId=Number(tokenPath[1]);
+    if(!tokenId) return json({error:"شناسه توکن معتبر نیست."},400);
+    const existing=await env.DB.prepare("SELECT id FROM api_tokens WHERE id=? AND user_id=?").bind(tokenId,sessionUser.id).first();
+    if(!existing) return json({error:"توکن پیدا نشد."},404);
+    await env.DB.prepare("UPDATE api_tokens SET revoked_at=? WHERE id=? AND user_id=? AND revoked_at IS NULL").bind(Math.floor(Date.now()/1000),tokenId,sessionUser.id).run();
+    await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("api_token_revoked:"+tokenId+":by:"+sessionUser.id).run();
+    return json({ok:true});
+  }
   if(url.pathname==="/api/me" && request.method==="GET") {
     return json(user?{authenticated:true,user:{id:user.id,email:user.email,display_name:user.display_name},roles:user.roles,permissions:user.permissions}:{authenticated:false,roles:[],permissions:[]});
   }
@@ -262,7 +333,7 @@ async function api(request, env, url) {
     await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("role_permissions_updated:"+role.name+":by:"+user.id).run();
     return json({ok:true});
   }
-  if (request.method==="POST" && url.pathname==="/api/films") {
+  if (request.method==="POST" && (url.pathname==="/api/films" || url.pathname==="/api/v1/films")) {
     if(!can(user,"films.create")) return json({error:"مجوز ثبت فیلم را ندارید."},403);
     const b=await request.json().catch(()=>null);
     if(!b) return json({error:"داده نامعتبر است."},400);
