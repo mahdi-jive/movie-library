@@ -485,7 +485,7 @@ async function api(request, env, url) {
     if(!can(user,"films.update"))return json({error:"مجوز ویرایش فیلم را ندارید."},403);
     const id=Number(filmById[1]),b=await request.json().catch(()=>null);
     if(!b)return json({error:"داده نامعتبر است."},400);
-    const genres=uniqueNames(b.genres),actors=uniqueNames(b.actors),primary=String(b.primary_genre||genres[0]||"").trim(),links=normalizeLinks(b.links);
+    const genres=uniqueNames(b.genres),actors=uniqueNames(b.actors),primary=String(b.primary_genre||genres[0]||"").trim(),links=b.links===undefined?undefined:normalizeLinks(b.links);
     if(!b.title_fa?.trim()||!b.title_original?.trim()||!Number.isInteger(b.release_year)||b.release_year<1895||b.release_year>2100)return json({error:"عنوان و سال انتشار معتبر الزامی است."},400);
     if(!validImdbRating(b.imdb_rating))return json({error:"امتیاز IMDb باید بین ۷٫۰ تا ۱۰٫۰ و حداکثر با یک رقم اعشار باشد."},400);
     if(!genres.length||norm(genres[0])!==norm(primary))return json({error:"حداقل یک ژانر لازم است و ژانر اول باید ژانر اصلی باشد."},400);
@@ -500,7 +500,7 @@ async function api(request, env, url) {
       await env.DB.prepare("DELETE FROM film_actors WHERE film_id=?").bind(id).run();
       for(let i=0;i<genres.length;i++){const entityId=await resolveNamedId(env.DB,"genres",genres[i]);await env.DB.prepare("INSERT INTO film_genres(film_id,genre_id,is_primary) VALUES(?,?,?)").bind(id,entityId,norm(genres[i])===norm(primary)?1:0).run();}
       for(let i=0;i<actors.length;i++){const entityId=await resolveNamedId(env.DB,"actors",actors[i]);await env.DB.prepare("INSERT INTO film_actors(film_id,actor_id,position) VALUES(?,?,?)").bind(id,entityId,i+1).run();}
-      await replaceFilmLinks(env.DB,id,links||[]);
+      if(links!==undefined)await replaceFilmLinks(env.DB,id,links);
       await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(id,"update").run();return json({ok:true,id});
     }catch{return json({error:"ویرایش فیلم انجام نشد."},400)}
   }
