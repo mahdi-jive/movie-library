@@ -33,14 +33,14 @@ dialog{border:0;padding:0;border-radius:22px;width:min(440px,calc(100% - 28px));
 <div class="wide admin-actions"><button class="btn btn-primary" type="submit">＋ ثبت فیلم</button><span id="msg" class="muted" role="status"></span></div>
 </form></section>
 </main>
-<dialog id="login-dialog"><div class="login-card"><div class="login-top"><div class="login-icon">♙</div><button type="button" class="close-btn" id="close-login" aria-label="بستن">×</button></div><h2>ورود به پنل مدیریت</h2><p class="sub">برای مدیریت و افزودن فیلم‌ها وارد حساب مدیر شوید.</p><form id="login"><div class="login-field"><label for="username">نام کاربری</label><input class="field" id="username" name="username" autocomplete="username" placeholder="نام کاربری مدیر" required></div><div class="login-field"><label for="password">رمز عبور</label><input class="field" type="password" id="password" name="password" autocomplete="current-password" placeholder="رمز عبور" required></div><button class="btn btn-primary" type="submit">ورود به پنل</button><p id="login-msg" class="login-message muted" role="status"></p></form></div></dialog>
+<dialog id="login-dialog"><div class="login-card"><div class="login-top"><div class="login-icon">♙</div><button type="button" class="close-btn" id="close-login" aria-label="بستن">×</button></div><h2>ورود به پنل مدیریت</h2><p class="sub">برای مدیریت و افزودن فیلم‌ها وارد حساب مدیر شوید.</p><form id="login"><div class="login-field"><label for="email">ایمیل مدیر</label><input class="field" id="email" name="email" type="email" value="mahdi.jive@gmail.com" autocomplete="username" readonly required></div><div class="login-field"><label for="password">رمز عبور</label><input class="field" type="password" id="password" name="password" autocomplete="current-password" placeholder="رمز عبور" required></div><button class="btn btn-primary" type="submit">ورود به پنل</button><p id="login-msg" class="login-message muted" role="status"></p></form></div></dialog>
 <script>
 const $=s=>document.querySelector(s);let films=[];const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dialog=$('#login-dialog');$('#open-login').onclick=()=>dialog.showModal();$('#close-login').onclick=()=>dialog.close();dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
 async function load(){try{const r=await fetch('/api/films');if(!r.ok)throw new Error('دریافت اطلاعات ناموفق بود');films=await r.json();const years=[...new Set(films.map(x=>x.release_year))].sort((a,b)=>b-a);$('#year').innerHTML='<option value="">همه سال‌ها</option>'+years.map(y=>'<option>'+y+'</option>').join('');const genres=[...new Set(films.flatMap(x=>x.genres||[]))].sort();$('#genre').innerHTML='<option value="">همه ژانرها</option>'+genres.map(g=>'<option>'+esc(g)+'</option>').join('');render()}catch(e){$('#count').textContent='خطا در دریافت اطلاعات';$('#films').innerHTML='<div class="surface empty"><h3>ارتباط با سرور برقرار نشد</h3><p>لطفاً صفحه را دوباره بارگذاری کنید.</p></div>'}}
 function render(){let a=films.filter(f=>(!$('#q').value||[f.title_fa,f.title_original,f.director,f.country,...(f.actors||[]),...(f.genres||[])].join(' ').toLowerCase().includes($('#q').value.toLowerCase()))&&(!$('#year').value||f.release_year==$('#year').value)&&(!$('#genre').value||(f.genres||[]).includes($('#genre').value))&&(!$('#dub').value||f.dubbed_fa===$('#dub').value));a.sort((x,y)=>$('#sort').value==='rating'?y.imdb_rating-x.imdb_rating:$('#sort').value==='title'?x.title_original.localeCompare(y.title_original):y.release_year-x.release_year);$('#count').textContent=a.length+' فیلم';$('#films').innerHTML=a.map(f=>'<article class="surface film"><h3>'+esc(f.title_fa)+'</h3><div class="original">'+esc(f.title_original)+' · '+f.release_year+'</div><p><span class="rating">★ '+f.imdb_rating+' / 10</span> <span class="film-meta"> · '+esc(f.director||'کارگردان نامشخص')+'</span></p><div class="tags">'+(f.genres||[]).map(g=>'<span class="tag">'+esc(g)+'</span>').join('')+'</div><p class="film-meta">بازیگران: '+esc((f.actors||[]).join('، ')||'نامشخص')+'</p><p class="film-meta">دوبله فارسی: '+({yes:'دارد',no:'ندارد',unknown:'نامشخص'}[f.dubbed_fa]||'نامشخص')+'</p>'+(f.imdb_url?'<a target="_blank" rel="noopener" href="'+esc(f.imdb_url)+'">مشاهده در IMDb ↗</a>':'')+'</article>').join('')||'<div class="surface empty"><div class="empty-icon">⌕</div><h3>هنوز فیلمی ثبت نشده است</h3><p>با تغییر فیلترها دوباره جستجو کنید یا بعداً به این بخش سر بزنید.</p></div>'}
 ['q','year','genre','dub','sort'].forEach(id=>$('#'+id).addEventListener('input',render));
-$('#login').onsubmit=async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;button.textContent='در حال ورود...';const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:$('#username').value,password:$('#password').value})});const d=await r.json();$('#login-msg').textContent=d.error||'ورود موفق';button.disabled=false;button.textContent='ورود به پنل';if(r.ok){dialog.close();$('#admin').classList.remove('hidden');$('#admin').scrollIntoView({behavior:'smooth',block:'start'});$('#login').reset();$('#login-msg').textContent=''}};
+$('#login').onsubmit=async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;button.textContent='در حال ورود...';const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:$('#email').value,password:$('#password').value})});const d=await r.json();$('#login-msg').textContent=d.error||'ورود موفق';button.disabled=false;button.textContent='ورود به پنل';if(r.ok){dialog.close();$('#admin').classList.remove('hidden');$('#admin').scrollIntoView({behavior:'smooth',block:'start'});$('#login').reset();$('#login-msg').textContent=''}};
 $('#logout').onclick=async()=>{await fetch('/api/logout',{method:'POST'});$('#admin').classList.add('hidden')};
 $('#add').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));x.release_year=Number(x.release_year);x.imdb_rating=Number(x.imdb_rating);x.genres=x.genres.split(/[،,]/).map(s=>s.trim()).filter(Boolean);x.primary_genre=x.genres[0];x.actors=x.actors.split(/[،,]/).map(s=>s.trim()).filter(Boolean).slice(0,2);x.is_animation=false;const r=await fetch('/api/films',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(x)});const d=await r.json();$('#msg').textContent=d.error||'فیلم با موفقیت ثبت شد';if(r.ok){e.target.reset();await load()}};
 load();
@@ -55,10 +55,10 @@ async function hash(value) {
 async function session(request, env) {
   const token = (request.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("ml_session="))?.slice(11);
   if (!token) return false;
-  const row = await env.DB.prepare("SELECT id FROM admin_sessions WHERE id=? AND expires_at>?").bind(token, Math.floor(Date.now()/1000)).first();
+  const tokenHash = await hash(token);\n  const row = await env.DB.prepare("SELECT id FROM admin_sessions WHERE id=? AND expires_at>?").bind(tokenHash, Math.floor(Date.now()/1000)).first();
   return !!row;
 }
-async function api(request, env, url) {
+async function api(request, env, url) {\n  if (request.method === "POST" && request.headers.get("Origin") !== new URL(request.url).origin) return json({error:"درخواست نامعتبر است."},403);
   if (request.method==="GET" && url.pathname==="/api/films") {
     const {results=[]} = await env.DB.prepare("SELECT * FROM films ORDER BY release_year DESC, imdb_rating DESC").all();
     const out=[];
@@ -70,24 +70,24 @@ async function api(request, env, url) {
     return json(out);
   }
   if (request.method==="POST" && url.pathname==="/api/login") {
-    if (!env.ADMIN_PASSWORD || !env.SESSION_SECRET) return json({error:"تنظیمات مدیر هنوز انجام نشده است."},503);
+    if (!env.ADMIN_PASSWORD || !env.SESSION_SECRET || !env.OWNER_EMAIL) return json({error:"تنظیمات مدیر هنوز انجام نشده است."},503);
     const ip=request.headers.get("CF-Connecting-IP")||"unknown", ipHash=await hash(ip+env.SESSION_SECRET), now=Math.floor(Date.now()/1000);
     const attempt=await env.DB.prepare("SELECT * FROM login_attempts WHERE ip_hash=?").bind(ipHash).first();
     if (attempt && attempt.blocked_until>now) return json({error:"تلاش‌های زیاد؛ بعداً دوباره امتحان کنید."},429);
     const body=await request.json().catch(()=>({}));
-    if ((body.username||"").trim() !== (env.ADMIN_USERNAME||"admin") || body.password!==env.ADMIN_PASSWORD) {
+    if (norm(body.email) !== norm(env.OWNER_EMAIL) || body.password!==env.ADMIN_PASSWORD) {
       const count=attempt && now-attempt.window_started<900 ? attempt.attempts+1 : 1;
       await env.DB.prepare("INSERT INTO login_attempts(ip_hash,attempts,window_started,blocked_until) VALUES(?,?,?,?) ON CONFLICT(ip_hash) DO UPDATE SET attempts=excluded.attempts,window_started=excluded.window_started,blocked_until=excluded.blocked_until").bind(ipHash,count,now,count>=5?now+900:0).run();
       return json({error:"رمز عبور اشتباه است."},401);
     }
     await env.DB.prepare("DELETE FROM login_attempts WHERE ip_hash=?").bind(ipHash).run();
     const token=crypto.randomUUID()+crypto.randomUUID();
-    await env.DB.prepare("INSERT INTO admin_sessions(id,expires_at,created_at) VALUES(?,?,?)").bind(token,now+86400,now).run();
+    await env.DB.prepare("INSERT INTO admin_sessions(id,expires_at,created_at) VALUES(?,?,?)").bind(await hash(token),now+86400,now).run();
     return new Response(JSON.stringify({ok:true}),{headers:{...cors,"set-cookie":"ml_session="+token+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400"}});
   }
   if (url.pathname==="/api/logout" && request.method==="POST") {
     const token=(request.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("ml_session="))?.slice(11);
-    if(token) await env.DB.prepare("DELETE FROM admin_sessions WHERE id=?").bind(token).run();
+    if(token) await env.DB.prepare("DELETE FROM admin_sessions WHERE id=?").bind(await hash(token)).run();
     return new Response("{}",{headers:{...cors,"set-cookie":"ml_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0"}});
   }
   if (url.pathname.startsWith("/api/") && !await session(request,env)) return json({error:"ابتدا وارد پنل مدیریت شوید."},401);
