@@ -42,7 +42,10 @@ async function checkAuth(){
   const response=await fetch('/api/me');
   const data=await response.json();
   if(response.ok && data.authenticated && data.permissions.includes('films.create')) $('#admin').classList.remove('hidden');
-  else $('#admin').classList.add('hidden');
+  else {
+   $('#admin').classList.add('hidden');
+   if(response.ok && data.authenticated) { $('#login-msg').textContent='ورود انجام شد؛ برای این حساب هنوز نقشی تخصیص داده نشده است.'; dialog.showModal(); }
+  }
  } catch { $('#admin').classList.add('hidden'); }
 }
 async function load(){try{const r=await fetch('/api/films');if(!r.ok)throw new Error('دریافت اطلاعات ناموفق بود');films=await r.json();const years=[...new Set(films.map(x=>x.release_year))].sort((a,b)=>b-a);$('#year').innerHTML='<option value="">همه سال‌ها</option>'+years.map(y=>'<option>'+y+'</option>').join('');const genres=[...new Set(films.flatMap(x=>x.genres||[]))].sort();$('#genre').innerHTML='<option value="">همه ژانرها</option>'+genres.map(g=>'<option>'+esc(g)+'</option>').join('');render();await checkAuth()}catch(e){$('#count').textContent='خطا در دریافت اطلاعات';$('#films').innerHTML='<div class="surface empty"><h3>ارتباط با سرور برقرار نشد</h3><p>لطفاً صفحه را دوباره بارگذاری کنید.</p></div>'}}
