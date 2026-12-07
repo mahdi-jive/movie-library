@@ -1,4 +1,4 @@
-const HTML = String.raw\`<!doctype html>
+const HTML = String.raw`<!doctype html>
 <html lang="fa" dir="rtl">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111a2b"><title>بانک فیلم | CineVault</title>
 <style>
@@ -42,7 +42,7 @@ $('#film-form').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries
 async function loadStats(){const r=await fetch('/api/films?admin=1&page=1&pageSize=1');if(!r.ok)return;const d=await r.json();$('#stat-total').textContent=fa(d.total);$('#stat-rating').textContent=d.averageRating??'—';$('#stat-year').textContent=d.latestYear??'—'}
 async function start(){const allowed=await refreshMe();setView(false);await loadPublic();if(allowed){/* admin opens only when requested */}const err=new URLSearchParams(location.search).get('auth');if(err){$('#login-error').textContent='ورود با GitHub ناموفق بود؛ دوباره تلاش کنید.';login.showModal();history.replaceState({},'',location.pathname)}}
 start();
-</script></body></html>\`;
+</script></body></html>`;
 const cors = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const json = (data, status=200) => new Response(JSON.stringify(data), {status, headers:cors});
 const norm = s => String(s||"").trim().toLowerCase();
