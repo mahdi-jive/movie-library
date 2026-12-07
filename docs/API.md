@@ -1,0 +1,73 @@
+# Movie Library API
+
+نشانی پایه: `https://movie-library.buildordev.workers.dev`
+
+مشخصات OpenAPI: `GET /openapi.json`
+
+## احراز هویت برنامه‌ای
+- خواندن فهرست و جزئیات فیلم عمومی است.
+- ثبت، ویرایش و حذف فیلم با `Authorization: Bearer <token>` انجام می‌شود.
+- توکن را یک‌بار با ورود مدیر از GitHub بسازید؛ در کنسول مرورگر سایت اجرا کنید:
+
+```js
+const r = await fetch('/api/tokens', {
+  method: 'POST',
+  headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify({name: 'Postman', expiresInDays: 90})
+});
+const result = await r.json();
+console.log(result.token); // فقط همین بار نمایش داده می‌شود
+```
+
+- ایجاد، فهرست و لغو توکن نیازمند نشست مدیر و مجوز `users.roles.manage` است.
+- توکن‌ها به‌صورت SHA-256 hash ذخیره می‌شوند؛ مقدار خام فقط هنگام ساخت نمایش داده می‌شود.
+- مجوزهای توکن در هر درخواست از نقش‌های فعلی کاربر خوانده می‌شوند.
+- اعتبار پیش‌فرض ۹۰ روز و حداکثر ۳۶۵ روز است؛ لغو توکن بلافاصله اثر می‌کند.
+- توکن را در کد عمومی، مخزن Git یا لاگ‌ها قرار ندهید.
+
+## نمونه‌ها
+
+```bash
+curl 'https://movie-library.buildordev.workers.dev/api/v1/films?page=1&pageSize=20&sort=imdb_rating_desc'
+```
+
+```bash
+curl -X POST 'https://movie-library.buildordev.workers.dev/api/v1/films' \
+  -H 'Authorization: Bearer YOUR_TOKEN' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "title_fa": "عنوان فارسی",
+    "title_original": "Original Title",
+    "release_year": 2020,
+    "imdb_rating": 7.5,
+    "genres": ["Drama", "Thriller"],
+    "primary_genre": "Drama",
+    "actors": ["Actor One"],
+    "dubbed_fa": "unknown"
+  }'
+```
+
+## Endpointها
+
+| متد | مسیر | دسترسی |
+|---|---|---|
+| GET | `/api/v1/films` | عمومی؛ صفحه‌بندی، جستجو، فیلتر و مرتب‌سازی |
+| GET | `/api/v1/films/{id}` | عمومی |
+| POST | `/api/v1/films` | `films.create` |
+| PUT | `/api/v1/films/{id}` | `films.update` |
+| DELETE | `/api/v1/films/{id}` | `films.delete` |
+| GET | `/api/me` | نشست یا Bearer Token |
+| GET/POST | `/api/tokens` | نشست مدیر با `users.roles.manage` |
+| DELETE | `/api/tokens/{id}` | نشست مدیر با `users.roles.manage` |
+| GET | `/openapi.json` | عمومی |
+
+پارامترهای فهرست: `page`, `pageSize` (حداکثر ۱۰۰), `q`, `year`, `genre`, `dubbed`, `sort`.
+برای فهرست مدیریتی، `admin=1` را اضافه کنید؛ این حالت به مجوز `films.create` نیاز دارد.
+مرتب‌سازی: `release_year_desc`, `release_year_asc`, `imdb_rating_desc`, `imdb_rating_asc`, `title_asc`.
+
+## قواعد ثبت فیلم
+- سال انتشار ۱۸۹۵ تا ۲۱۰۰؛ امتیاز IMDb بین ۷ تا ۱۰.
+- یک تا سه ژانر؛ ژانر اول باید با `primary_genre` برابر باشد و عاشقانه نباشد.
+- حداکثر دو بازیگر اصلی؛ لینک IMDb باید معتبر باشد.
+
+هیچ فیلمی در migration درج نشده است.
