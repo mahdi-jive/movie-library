@@ -93,6 +93,7 @@ curl -X POST 'https://movie-library.buildordev.workers.dev/api/v1/films' \
 | GET | `/api/v1/films` | عمومی؛ صفحه‌بندی، جستجو، فیلتر و مرتب‌سازی |
 | GET | `/api/v1/films/{id}` | عمومی |
 | GET | `/api/v1/suggestions` | `films.create` یا `films.update` |
+| GET/PUT | `/api/films/{id}/awards` | `films.create` یا `films.update` |
 | GET/PUT | `/api/films/{id}/links` | `films.create` یا `films.update` |
 | POST | `/api/films/{id}/images` | `films.create` یا `films.update` |
 | DELETE | `/api/films/{id}/images/{imageId}` | `films.update` |
