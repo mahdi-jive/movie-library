@@ -224,11 +224,20 @@ function normalizeAwards(items){
   }
   return out;
 }
+async function resolveAwardCategory(db,awardId,name){
+  let row=await db.prepare("SELECT id FROM award_categories WHERE award_id=? AND lower(trim(name))=lower(trim(?)) ORDER BY id LIMIT 1").bind(awardId,name).first();
+  if(row)return row.id;
+  await db.prepare("INSERT OR IGNORE INTO award_categories(award_id,name) VALUES(?,?)").bind(awardId,name).run();
+  row=await db.prepare("SELECT id FROM award_categories WHERE award_id=? AND lower(trim(name))=lower(trim(?)) ORDER BY id LIMIT 1").bind(awardId,name).first();
+  if(!row)throw new Error("award_category_insert_failed");
+  return row.id;
+}
 async function replaceFilmAwards(db,filmId,items){
   await db.prepare("DELETE FROM film_awards WHERE film_id=?").bind(filmId).run();
   for(const item of items){
     const awardId=await resolveNamedId(db,"awards",item.name);
-    await db.prepare("INSERT OR IGNORE INTO film_awards(film_id,award_id,award_year,category) VALUES(?,?,?,?)").bind(filmId,awardId,item.year,item.category).run();
+    const categoryId=await resolveAwardCategory(db,awardId,item.category);
+    await db.prepare("INSERT OR IGNORE INTO film_awards(film_id,award_category_id,award_year) VALUES(?,?,?)").bind(filmId,categoryId,item.year).run();
   }
 }
 function validImdbRating(value){return Number.isFinite(value)&&value>=7&&value<=10&&Math.abs(value*10-Math.round(value*10))<0.000001;}
@@ -437,7 +446,7 @@ async function api(request, env, url) {
     const a=await env.DB.prepare("SELECT a.name FROM actors a JOIN film_actors fa ON fa.actor_id=a.id WHERE fa.film_id=? ORDER BY fa.position").bind(id).all();
     const links=await env.DB.prepare("SELECT id,title,quality,url,audio_type,sort_order FROM film_links WHERE film_id=? ORDER BY sort_order,id").bind(id).all();
     const images=await env.DB.prepare("SELECT id,object_key,mime_type,size_bytes,alt_text,is_primary,sort_order FROM film_images WHERE film_id=? ORDER BY is_primary DESC,sort_order,id").bind(id).all();
-    const awards=await env.DB.prepare("SELECT aw.name,fa.award_year AS year,fa.category FROM film_awards fa JOIN awards aw ON aw.id=fa.award_id WHERE fa.film_id=? ORDER BY fa.award_year DESC,aw.name,fa.category").bind(id).all();
+    const awards=await env.DB.prepare("SELECT aw.name,fa.award_year AS year,ac.name AS category FROM film_awards fa JOIN award_categories ac ON ac.id=fa.award_category_id JOIN awards aw ON aw.id=ac.award_id WHERE fa.film_id=? ORDER BY fa.award_year DESC,aw.name,ac.name").bind(id).all();
     return json({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name),links:links.results,awards:awards.results,images:images.results.map(x=>({...x,url:"/media/"+x.object_key}))});
   }
   if (url.pathname==="/api/logout" && request.method==="POST") {
@@ -461,7 +470,7 @@ async function api(request, env, url) {
     const film=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(filmId).first();
     if(!film)return json({error:"فیلم پیدا نشد."},404);
     if(request.method==="GET"){
-      const {results=[]}=await env.DB.prepare("SELECT aw.name,fa.award_year AS year,fa.category FROM film_awards fa JOIN awards aw ON aw.id=fa.award_id WHERE fa.film_id=? ORDER BY fa.award_year DESC,aw.name,fa.category").bind(filmId).all();
+      const {results=[]}=await env.DB.prepare("SELECT aw.name,fa.award_year AS year,ac.name AS category FROM film_awards fa JOIN award_categories ac ON ac.id=fa.award_category_id JOIN awards aw ON aw.id=ac.award_id WHERE fa.film_id=? ORDER BY fa.award_year DESC,aw.name,ac.name").bind(filmId).all();
       return json(results);
     }
     const body=await request.json().catch(()=>null),awards=normalizeAwards(body?.awards);
