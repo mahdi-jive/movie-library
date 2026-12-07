@@ -117,3 +117,11 @@ curl -X POST 'https://movie-library.buildordev.workers.dev/api/v1/films' \
 - لینک IMDb در صورت ارسال باید معتبر باشد.
 
 هیچ فیلمی در migration درج نشده است.
+
+
+## امتیازدهی و نظرات کاربران
+- `GET /api/v1/films/{id}` میانگین امتیاز، تعداد رأی‌ها، رأی کاربر جاری (در صورت ورود) و نظرات تأییدشده را برمی‌گرداند.
+- `PUT /api/films/{id}/rating` برای کاربر واردشده؛ بدنه: `{"rating":8}`. هر حساب برای هر فیلم فقط یک رأی دارد و رأی بعدی جایگزین رأی قبلی می‌شود.
+- `POST /api/films/{id}/comments` برای کاربر واردشده؛ بدنه: `{"body":"متن نظر"}`. نظر با وضعیت `pending` ثبت می‌شود و تا تأیید مدیر نمایش عمومی ندارد.
+- `GET /api/admin/comments?status=pending|approved|rejected|all`، `PATCH /api/admin/comments/{id}` با بدنه `{"status":"approved"}` یا `{"status":"rejected"}` و `DELETE /api/admin/comments/{id}` نیازمند مجوز `comments.manage` هستند.
+- هر کاربر حداکثر یک نظر در هر ۳۰ ثانیه می‌تواند ثبت کند.
