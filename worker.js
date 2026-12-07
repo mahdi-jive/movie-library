@@ -70,7 +70,9 @@ function authFailure(message, status=400) {
   return new Response(message, {status, headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
 }
 async function githubAuth(request, env, url) {
-  const redirectUri=env.GITHUB_REDIRECT_URI || (url.origin+"/auth/github/callback");
+  const redirectUri=env.GITHUB_REDIRECT_URI;
+  if(!redirectUri) return authFailure("نشانی بازگشت OAuth تنظیم نشده است.",503);
+  const appOrigin=new URL(redirectUri).origin;
   const clearState="gh_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/auth/github; Max-Age=0";
   if(url.pathname==="/auth/github" && request.method==="GET") {
     if(!env.GITHUB_CLIENT_ID || !env.OWNER_EMAIL) return authFailure("ورود GitHub هنوز پیکربندی نشده است.",503);
@@ -112,7 +114,7 @@ async function githubAuth(request, env, url) {
       const now=Math.floor(Date.now()/1000), sessionToken=randomToken()+randomToken();
       await env.DB.prepare("INSERT INTO admin_sessions(id,expires_at,created_at) VALUES(?,?,?)").bind(await hash(sessionToken),now+86400,now).run();
       await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("github_login:"+String(githubUser.id||"unknown")).run();
-      const responseHeaders=new Headers({"location":url.origin+"/","cache-control":"no-store"});
+      const responseHeaders=new Headers({"location":appOrigin+"/","cache-control":"no-store"});
       responseHeaders.append("set-cookie",clearState);
       responseHeaders.append("set-cookie","ml_session="+sessionToken+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400");
       return new Response(null,{status:302,headers:responseHeaders});
