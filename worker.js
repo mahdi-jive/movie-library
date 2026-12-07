@@ -67,7 +67,7 @@ async function api(request, env, url) {
     if(genres.length<1||genres.length>3||!b.primary_genre||norm(genres[0])!==norm(b.primary_genre)) return json({error:"یک تا سه ژانر لازم است و ژانر اول باید ژانر اصلی باشد."},400);
     if(["romance","romantic","عاشقانه"].includes(norm(b.primary_genre))) return json({error:"ژانر اصلی عاشقانه قابل قبول نیست."},400);
     if(actors.length>2) return json({error:"حداکثر دو بازیگر اصلی مجاز است."},400);
-    if(b.imdb_url && !/^https:\/\/www\\.imdb\\.com\\/title\\/tt\\d+\\/?$/.test(b.imdb_url)) return json({error:"لینک IMDb معتبر نیست."},400);
+    if(b.imdb_url) { try { const u=new URL(b.imdb_url); if(u.protocol!=="https:"||u.hostname!=="www.imdb.com"||!/^\/title\/tt[0-9]+\/?$/.test(u.pathname)) throw new Error("invalid"); } catch { return json({error:"لینک IMDb معتبر نیست."},400); } }
     try {
       const ins=await env.DB.prepare("INSERT INTO films(title_fa,title_original,release_year,imdb_rating,imdb_url,director,country,runtime_minutes,dubbed_fa,synopsis,is_animation) VALUES(?,?,?,?,?,?,?,?,?,?,0)").bind(b.title_fa.trim(),b.title_original.trim(),b.release_year,b.imdb_rating,b.imdb_url||null,b.director||null,b.country||null,b.runtime_minutes||null,["yes","no","unknown"].includes(b.dubbed_fa)?b.dubbed_fa:"unknown",b.synopsis||null).run();
       const id=ins.meta.last_row_id;
