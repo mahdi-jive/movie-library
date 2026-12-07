@@ -128,7 +128,7 @@ $('#public-page-size').onchange=()=>{publicPageSize=Number($('#public-page-size'
 let publicSearchTimer;
 $('#public-q').addEventListener('input',()=>{publicPage=1;clearTimeout(publicSearchTimer);publicSearchTimer=setTimeout(()=>{writePublicUrl(false);loadPublic()},300)});
 ['public-year','public-genre','public-dub','public-sort'].forEach(id=>$('#'+id).addEventListener('change',()=>{publicPage=1;writePublicUrl(true);loadPublic()}));
-window.addEventListener('popstate',async()=>{const p=new URLSearchParams(location.search);if(p.get('view')==='admin'&&await refreshMe()){setView(true);await loadAdmin()}else{setView(false);await loadPublic()}});
+window.addEventListener('popstate',async()=>{const p=new URLSearchParams(location.search);if(p.get('view')==='admin'&&await refreshMe()){setView(true);await loadAdmin();const tab=p.get('tab')==='overview'?'overview':'films';if(!document.querySelector('[data-tab="'+tab+'"]').classList.contains('active'))document.querySelector('[data-tab="'+tab+'"]').click()}else{setView(false);await loadPublic()}});
 function writeAdminUrl(push=false){
  const p=new URLSearchParams(location.search);p.delete('film');p.set('view','admin');
  const values={apage:String(adminPage),apageSize:$('#page-size').value,aq:$('#admin-q').value,ayear:$('#admin-year').value,agenre:$('#admin-genre').value,adub:$('#admin-dub').value,asort:$('#admin-sort').value};
