@@ -1,4 +1,4 @@
-const HTML = String.raw\`<!doctype html>
+const HTML = String.raw`<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -44,7 +44,7 @@ $('#login').onsubmit=async e=>{e.preventDefault();const button=e.submitter;butto
 $('#logout').onclick=async()=>{await fetch('/api/logout',{method:'POST'});$('#admin').classList.add('hidden')};
 $('#add').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));x.release_year=Number(x.release_year);x.imdb_rating=Number(x.imdb_rating);x.genres=x.genres.split(/[،,]/).map(s=>s.trim()).filter(Boolean);x.primary_genre=x.genres[0];x.actors=x.actors.split(/[،,]/).map(s=>s.trim()).filter(Boolean).slice(0,2);x.is_animation=false;const r=await fetch('/api/films',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(x)});const d=await r.json();$('#msg').textContent=d.error||'فیلم با موفقیت ثبت شد';if(r.ok){e.target.reset();await load()}};
 load();
-</script></body></html>\`;
+</script></body></html>`;
 const cors = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const json = (data, status=200) => new Response(JSON.stringify(data), {status, headers:cors});
 const norm = s => String(s||"").trim().toLowerCase();
