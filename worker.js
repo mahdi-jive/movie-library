@@ -245,10 +245,10 @@ async function api(request, env, url) {
     const dubbed=url.searchParams.get("dubbed")||"";
     const sortMap={release_year_desc:"f.release_year DESC,f.id DESC",release_year_asc:"f.release_year ASC,f.id DESC",imdb_rating_desc:"f.imdb_rating DESC,f.release_year DESC",imdb_rating_asc:"f.imdb_rating ASC,f.release_year DESC",title_asc:"f.title_original COLLATE NOCASE ASC"};
     const order=sortMap[url.searchParams.get("sort")]||sortMap.release_year_desc;
-    const where=["(?='' OR f.title_fa LIKE '%'||?||'%' OR f.title_original LIKE '%'||?||'%' OR COALESCE(f.director,'') LIKE '%'||?||'%' OR EXISTS(SELECT 1 FROM film_actors fa JOIN actors a ON a.id=fa.actor_id WHERE fa.film_id=f.id AND a.name LIKE '%'||?||'%'))","(? IS NULL OR f.release_year=?)","(?='' OR EXISTS(SELECT 1 FROM film_genres fg JOIN genres g ON g.id=fg.genre_id WHERE fg.film_id=f.id AND g.name=?))","(?='' OR f.dubbed_fa=?)"].join(" AND ");
+    const where=["(?='' OR f.title_fa LIKE '%'||?||'%' OR f.title_original LIKE '%'||?||'%' OR COALESCE(d.name,'') LIKE '%'||?||'%' OR EXISTS(SELECT 1 FROM film_actors fa JOIN actors a ON a.id=fa.actor_id WHERE fa.film_id=f.id AND a.name LIKE '%'||?||'%'))","(? IS NULL OR f.release_year=?)","(?='' OR EXISTS(SELECT 1 FROM film_genres fg JOIN genres g ON g.id=fg.genre_id WHERE fg.film_id=f.id AND g.name=?))","(?='' OR f.dubbed_fa=?)"].join(" AND ");
     const args=[q,q,q,q,q,year,year,genre,genre,dubbed,dubbed];
-    const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM films f WHERE "+where).bind(...args).first();
-    const {results=[]}=await env.DB.prepare("SELECT f.* FROM films f WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?").bind(...args,pageSize,(page-1)*pageSize).all();
+    const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE "+where).bind(...args).first();
+    const {results=[]}=await env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?").bind(...args,pageSize,(page-1)*pageSize).all();
     const items=[];
     for(const f of results){
       const g=await env.DB.prepare("SELECT g.name FROM genres g JOIN film_genres fg ON fg.genre_id=g.id WHERE fg.film_id=? ORDER BY fg.is_primary DESC,g.name").bind(f.id).all();
@@ -273,10 +273,10 @@ async function api(request, env, url) {
       const dubbed=url.searchParams.get("dubbed")||"";
       const sortMap={release_year_desc:"f.release_year DESC,f.id DESC",release_year_asc:"f.release_year ASC,f.id DESC",imdb_rating_desc:"f.imdb_rating DESC,f.release_year DESC",imdb_rating_asc:"f.imdb_rating ASC,f.release_year DESC",title_asc:"f.title_original COLLATE NOCASE ASC"};
       const order=sortMap[url.searchParams.get("sort")]||sortMap.release_year_desc;
-      const where=["(?='' OR f.title_fa LIKE '%'||?||'%' OR f.title_original LIKE '%'||?||'%' OR COALESCE(f.director,'') LIKE '%'||?||'%' OR EXISTS(SELECT 1 FROM film_actors fa JOIN actors a ON a.id=fa.actor_id WHERE fa.film_id=f.id AND a.name LIKE '%'||?||'%'))","(? IS NULL OR f.release_year=?)","(?='' OR EXISTS(SELECT 1 FROM film_genres fg JOIN genres g ON g.id=fg.genre_id WHERE fg.film_id=f.id AND g.name=?))","(?='' OR f.dubbed_fa=?)"].join(" AND ");
+      const where=["(?='' OR f.title_fa LIKE '%'||?||'%' OR f.title_original LIKE '%'||?||'%' OR COALESCE(d.name,'') LIKE '%'||?||'%' OR EXISTS(SELECT 1 FROM film_actors fa JOIN actors a ON a.id=fa.actor_id WHERE fa.film_id=f.id AND a.name LIKE '%'||?||'%'))","(? IS NULL OR f.release_year=?)","(?='' OR EXISTS(SELECT 1 FROM film_genres fg JOIN genres g ON g.id=fg.genre_id WHERE fg.film_id=f.id AND g.name=?))","(?='' OR f.dubbed_fa=?)"].join(" AND ");
       const args=[q,q,q,q,q,year,year,genre,genre,dubbed,dubbed];
-      const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM films f WHERE "+where).bind(...args).first();
-      const {results=[]}=await env.DB.prepare("SELECT f.* FROM films f WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?").bind(...args,pageSize,(page-1)*pageSize).all();
+      const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE "+where).bind(...args).first();
+      const {results=[]}=await env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?").bind(...args,pageSize,(page-1)*pageSize).all();
       const items=[];
       for(const f of results){const g=await env.DB.prepare("SELECT g.name FROM genres g JOIN film_genres fg ON fg.genre_id=g.id WHERE fg.film_id=? ORDER BY fg.is_primary DESC,g.name").bind(f.id).all();const a=await env.DB.prepare("SELECT a.name FROM actors a JOIN film_actors fa ON fa.actor_id=a.id WHERE fa.film_id=? ORDER BY fa.position").bind(f.id).all();const image=await env.DB.prepare("SELECT '/media/'||object_key AS url FROM film_images WHERE film_id=? ORDER BY is_primary DESC,sort_order,id LIMIT 1").bind(f.id).first();
       items.push({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name),primary_image_url:image?.url||null});}
@@ -286,7 +286,7 @@ async function api(request, env, url) {
       const total=Number(count?.total||0);
       return json({items,total,page,totalPages:Math.max(1,Math.ceil(total/pageSize)),pageSize,averageRating:stats?.averageRating,latestYear:stats?.latestYear,filters:{years:years.results.map(x=>x.release_year),genres:genres.results.map(x=>x.name)}});
     }
-    const {results=[]}=await env.DB.prepare("SELECT * FROM films ORDER BY release_year DESC, imdb_rating DESC").all();
+    const {results=[]}=await env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id ORDER BY f.release_year DESC, f.imdb_rating DESC").all();
     const out=[];
     for (const f of results) {
       const g=await env.DB.prepare("SELECT g.name FROM genres g JOIN film_genres fg ON fg.genre_id=g.id WHERE fg.film_id=? ORDER BY fg.is_primary DESC,g.name").bind(f.id).all();
@@ -299,7 +299,7 @@ async function api(request, env, url) {
   }
   const filmById=url.pathname.match(/^\/api\/(?:v1\/)?films\/(\d+)$/);
   if(filmById && request.method==="GET"){
-    const id=Number(filmById[1]), f=await env.DB.prepare("SELECT * FROM films WHERE id=?").bind(id).first();
+    const id=Number(filmById[1]), f=await env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE f.id=?").bind(id).first();
     if(!f)return json({error:"فیلم پیدا نشد."},404);
     const g=await env.DB.prepare("SELECT g.name FROM genres g JOIN film_genres fg ON fg.genre_id=g.id WHERE fg.film_id=? ORDER BY fg.is_primary DESC,g.name").bind(id).all();
     const a=await env.DB.prepare("SELECT a.name FROM actors a JOIN film_actors fa ON fa.actor_id=a.id WHERE fa.film_id=? ORDER BY fa.position").bind(id).all();
@@ -472,7 +472,7 @@ async function api(request, env, url) {
     if(b.imdb_url) { try { const u=new URL(b.imdb_url); if(u.protocol!=="https:"||u.hostname!=="www.imdb.com"||!/^\/title\/tt[0-9]+\/?$/.test(u.pathname)) throw new Error("invalid"); } catch { return json({error:"لینک IMDb معتبر نیست."},400); } }
     try {
       const director=String(b.director||"").trim(),directorId=director?await resolveNamedId(env.DB,"directors",director):null;
-      const ins=await env.DB.prepare("INSERT INTO films(title_fa,title_original,release_year,imdb_rating,imdb_url,director,director_id,country,runtime_minutes,dubbed_fa,synopsis,is_animation) VALUES(?,?,?,?,?,?,?,?,?,?,?,0)").bind(b.title_fa.trim(),b.title_original.trim(),b.release_year,b.imdb_rating,b.imdb_url||null,director||null,directorId,b.country||null,b.runtime_minutes||null,["yes","no","unknown"].includes(b.dubbed_fa)?b.dubbed_fa:"unknown",b.synopsis||null).run();
+      const ins=await env.DB.prepare("INSERT INTO films(title_fa,title_original,release_year,imdb_rating,imdb_url,director_id,country,runtime_minutes,dubbed_fa,synopsis,is_animation) VALUES(?,?,?,?,?,?,?,?,?,?,0)").bind(b.title_fa.trim(),b.title_original.trim(),b.release_year,b.imdb_rating,b.imdb_url||null,directorId,b.country||null,b.runtime_minutes||null,["yes","no","unknown"].includes(b.dubbed_fa)?b.dubbed_fa:"unknown",b.synopsis||null).run();
       const id=ins.meta.last_row_id;
       for(let i=0;i<genres.length;i++){const entityId=await resolveNamedId(env.DB,"genres",genres[i]);await env.DB.prepare("INSERT INTO film_genres(film_id,genre_id,is_primary) VALUES(?,?,?)").bind(id,entityId,norm(genres[i])===norm(primary)?1:0).run();}
       for(let i=0;i<actors.length;i++){const entityId=await resolveNamedId(env.DB,"actors",actors[i]);await env.DB.prepare("INSERT INTO film_actors(film_id,actor_id,position) VALUES(?,?,?)").bind(id,entityId,i+1).run();}
@@ -495,7 +495,7 @@ async function api(request, env, url) {
     const existing=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(id).first();if(!existing)return json({error:"فیلم پیدا نشد."},404);
     try{
       const director=String(b.director||"").trim(),directorId=director?await resolveNamedId(env.DB,"directors",director):null;
-      await env.DB.prepare("UPDATE films SET title_fa=?,title_original=?,release_year=?,imdb_rating=?,imdb_url=?,director=?,director_id=?,country=?,dubbed_fa=? WHERE id=?").bind(b.title_fa.trim(),b.title_original.trim(),b.release_year,b.imdb_rating,b.imdb_url||null,director||null,directorId,b.country||null,["yes","no","unknown"].includes(b.dubbed_fa)?b.dubbed_fa:"unknown",id).run();
+      await env.DB.prepare("UPDATE films SET title_fa=?,title_original=?,release_year=?,imdb_rating=?,imdb_url=?,director_id=?,country=?,dubbed_fa=? WHERE id=?").bind(b.title_fa.trim(),b.title_original.trim(),b.release_year,b.imdb_rating,b.imdb_url||null,directorId,b.country||null,["yes","no","unknown"].includes(b.dubbed_fa)?b.dubbed_fa:"unknown",id).run();
       await env.DB.prepare("DELETE FROM film_genres WHERE film_id=?").bind(id).run();
       await env.DB.prepare("DELETE FROM film_actors WHERE film_id=?").bind(id).run();
       for(let i=0;i<genres.length;i++){const entityId=await resolveNamedId(env.DB,"genres",genres[i]);await env.DB.prepare("INSERT INTO film_genres(film_id,genre_id,is_primary) VALUES(?,?,?)").bind(id,entityId,norm(genres[i])===norm(primary)?1:0).run();}
