@@ -23,7 +23,7 @@ dialog{border:0;padding:0;border-radius:22px;width:min(440px,calc(100% - 28px));
 <section class="intro"><div><h2>کشف فیلم‌های برتر</h2><p>جستجو و مرور فیلم‌ها بر اساس سال، ژانر و امتیاز</p></div></section>
 <section class="surface filter-panel"><div class="filters"><input class="field" id="q" placeholder="⌕  جستجوی عنوان، کارگردان، بازیگر یا ژانر"><select class="field" id="year"><option value="">همه سال‌ها</option></select><select class="field" id="genre"><option value="">همه ژانرها</option></select></div><div class="filter-bottom"><select class="field" id="dub"><option value="">وضعیت دوبله: همه</option><option value="yes">دوبله دارد</option><option value="no">دوبله ندارد</option><option value="unknown">نامشخص</option></select><select class="field" id="sort"><option value="year">مرتب‌سازی: جدیدترین سال</option><option value="rating">بالاترین امتیاز</option><option value="title">عنوان</option></select></div></section>
 <div class="results-head"><span id="count">در حال بارگذاری...</span><span>IMDb 7.0+</span></div><section id="films" class="films"></section>
-<section id="admin" class="surface admin-panel hidden"><div class="admin-head"><div><h3>مدیریت محتوای فیلم‌ها</h3><div class="muted">افزودن فیلم جدید به کتابخانه</div></div><button id="logout" class="btn" style="background:#eef0f5;color:#596579">خروج مدیر</button></div>
+<section id="admin" class="surface admin-panel hidden"><div class="admin-head"><div><h3>مدیریت محتوای فیلم‌ها</h3><div class="muted">افزودن فیلم جدید به کتابخانه</div></div><button id="logout" class="btn" style="background:#eef0f5;color:#596579">خروج</button></div>
 <form id="add" class="admin-form">
 <div><label>عنوان فارسی</label><input class="field" name="title_fa" placeholder="عنوان فارسی فیلم" required></div><div><label>عنوان اصلی</label><input class="field" name="title_original" placeholder="Original title" required></div>
 <div><label>سال انتشار</label><input class="field" name="release_year" type="number" placeholder="2024" required></div><div><label>امتیاز IMDb</label><input class="field" name="imdb_rating" type="number" min="7" max="10" step=".1" placeholder="7.5" required></div>
@@ -37,7 +37,15 @@ dialog{border:0;padding:0;border-radius:22px;width:min(440px,calc(100% - 28px));
 <script>
 const $=s=>document.querySelector(s);let films=[];const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dialog=$('#login-dialog');$('#open-login').onclick=()=>dialog.showModal();$('#close-login').onclick=()=>dialog.close();dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});const authError=new URLSearchParams(location.search).get('auth');if(authError==='github_failed'){$('#login-msg').textContent='ورود با GitHub ناموفق بود؛ دسترسی حساب را بررسی کنید.';dialog.showModal();history.replaceState({},'',location.pathname)}
-async function load(){try{const r=await fetch('/api/films');if(!r.ok)throw new Error('دریافت اطلاعات ناموفق بود');films=await r.json();const years=[...new Set(films.map(x=>x.release_year))].sort((a,b)=>b-a);$('#year').innerHTML='<option value="">همه سال‌ها</option>'+years.map(y=>'<option>'+y+'</option>').join('');const genres=[...new Set(films.flatMap(x=>x.genres||[]))].sort();$('#genre').innerHTML='<option value="">همه ژانرها</option>'+genres.map(g=>'<option>'+esc(g)+'</option>').join('');render()}catch(e){$('#count').textContent='خطا در دریافت اطلاعات';$('#films').innerHTML='<div class="surface empty"><h3>ارتباط با سرور برقرار نشد</h3><p>لطفاً صفحه را دوباره بارگذاری کنید.</p></div>'}}
+async function checkAuth(){
+ try {
+  const response=await fetch('/api/me');
+  const data=await response.json();
+  if(response.ok && data.authenticated && data.permissions.includes('films.create')) $('#admin').classList.remove('hidden');
+  else $('#admin').classList.add('hidden');
+ } catch { $('#admin').classList.add('hidden'); }
+}
+async function load(){try{const r=await fetch('/api/films');if(!r.ok)throw new Error('دریافت اطلاعات ناموفق بود');films=await r.json();const years=[...new Set(films.map(x=>x.release_year))].sort((a,b)=>b-a);$('#year').innerHTML='<option value="">همه سال‌ها</option>'+years.map(y=>'<option>'+y+'</option>').join('');const genres=[...new Set(films.flatMap(x=>x.genres||[]))].sort();$('#genre').innerHTML='<option value="">همه ژانرها</option>'+genres.map(g=>'<option>'+esc(g)+'</option>').join('');render();await checkAuth()}catch(e){$('#count').textContent='خطا در دریافت اطلاعات';$('#films').innerHTML='<div class="surface empty"><h3>ارتباط با سرور برقرار نشد</h3><p>لطفاً صفحه را دوباره بارگذاری کنید.</p></div>'}}
 function render(){let a=films.filter(f=>(!$('#q').value||[f.title_fa,f.title_original,f.director,f.country,...(f.actors||[]),...(f.genres||[])].join(' ').toLowerCase().includes($('#q').value.toLowerCase()))&&(!$('#year').value||f.release_year==$('#year').value)&&(!$('#genre').value||(f.genres||[]).includes($('#genre').value))&&(!$('#dub').value||f.dubbed_fa===$('#dub').value));a.sort((x,y)=>$('#sort').value==='rating'?y.imdb_rating-x.imdb_rating:$('#sort').value==='title'?x.title_original.localeCompare(y.title_original):y.release_year-x.release_year);$('#count').textContent=a.length+' فیلم';$('#films').innerHTML=a.map(f=>'<article class="surface film"><h3>'+esc(f.title_fa)+'</h3><div class="original">'+esc(f.title_original)+' · '+f.release_year+'</div><p><span class="rating">★ '+f.imdb_rating+' / 10</span> <span class="film-meta"> · '+esc(f.director||'کارگردان نامشخص')+'</span></p><div class="tags">'+(f.genres||[]).map(g=>'<span class="tag">'+esc(g)+'</span>').join('')+'</div><p class="film-meta">بازیگران: '+esc((f.actors||[]).join('، ')||'نامشخص')+'</p><p class="film-meta">دوبله فارسی: '+({yes:'دارد',no:'ندارد',unknown:'نامشخص'}[f.dubbed_fa]||'نامشخص')+'</p>'+(f.imdb_url?'<a target="_blank" rel="noopener" href="'+esc(f.imdb_url)+'">مشاهده در IMDb ↗</a>':'')+'</article>').join('')||'<div class="surface empty"><div class="empty-icon">⌕</div><h3>هنوز فیلمی ثبت نشده است</h3><p>با تغییر فیلترها دوباره جستجو کنید یا بعداً به این بخش سر بزنید.</p></div>'}
 ['q','year','genre','dub','sort'].forEach(id=>$('#'+id).addEventListener('input',render));
 
@@ -178,13 +186,13 @@ async function api(request, env, url) {
     const {results=[]}=await env.DB.prepare("SELECT name,description FROM roles ORDER BY name").all();
     return json(results);
   }
-  const roleAssignment=url.pathname.match(/^\\/api\\/users\\/(\\d+)\\/roles$/);
-  if(roleAssignment && request.method==="PUT") {
+  const roleAssignment=url.pathname.startsWith("/api/users/") && url.pathname.endsWith("/roles") ? url.pathname.slice("/api/users/".length,-"/roles".length) : null;
+  if(roleAssignment && /^\\d+$/.test(roleAssignment) && request.method==="PUT") {
     if(!can(user,"users.roles.manage")) return json({error:"دسترسی کافی ندارید."},403);
-    const targetId=Number(roleAssignment[1]);
+    const targetId=Number(roleAssignment);
     const body=await request.json().catch(()=>null);
     const names=[...new Set((body?.roles||[]).map(x=>String(x)))];
-    if(!Array.isArray(body?.roles) || names.length!==body.roles.length || names.some(x=>!["Admin","Editor","Viewer"].includes(x))) return json({error:"فهرست نقش‌ها معتبر نیست."},400);
+    if(!Array.isArray(body?.roles) || names.length!==body.roles.length || names.some(x=>!x.trim())) return json({error:"فهرست نقش‌ها معتبر نیست."},400);\n    for(const name of names) if(!await env.DB.prepare("SELECT id FROM roles WHERE name=?").bind(name).first()) return json({error:"نقش تعریف نشده است: "+name},400);
     const target=await env.DB.prepare("SELECT id,email FROM users WHERE id=?").bind(targetId).first();
     if(!target) return json({error:"کاربر پیدا نشد."},404);
     if(norm(target.email)===norm(env.OWNER_EMAIL) && !names.includes("Admin")) return json({error:"نقش Admin مالک اصلی قابل حذف نیست."},400);
@@ -198,6 +206,36 @@ async function api(request, env, url) {
     return json({ok:true});
   }
   if(url.pathname.startsWith("/api/") && !user) return json({error:"ابتدا با حساب کاربری وارد شوید."},401);
+  if(url.pathname==="/api/permissions" && request.method==="GET") {
+    if(!can(user,"users.roles.manage")) return json({error:"دسترسی کافی ندارید."},403);
+    const {results=[]}=await env.DB.prepare("SELECT name,description FROM permissions ORDER BY name").all();
+    return json(results);
+  }
+  if(url.pathname==="/api/roles" && request.method==="POST") {
+    if(!can(user,"users.roles.manage")) return json({error:"دسترسی کافی ندارید."},403);
+    const body=await request.json().catch(()=>null);
+    const name=String(body?.name||"").trim();
+    if(!/^[A-Za-z][A-Za-z0-9_-]{1,39}$/.test(name) || name==="Admin") return json({error:"نام نقش معتبر نیست."},400);
+    try {
+      const result=await env.DB.prepare("INSERT INTO roles(name,description) VALUES(?,?)").bind(name,String(body?.description||"").slice(0,250)).run();
+      await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("role_created:"+name+":by:"+user.id).run();
+      return json({id:result.meta.last_row_id,name},201);
+    } catch { return json({error:"این نقش از قبل وجود دارد یا قابل ثبت نیست."},409); }
+  }
+  const rolePermissionPath=url.pathname.startsWith("/api/roles/") && url.pathname.endsWith("/permissions") ? url.pathname.slice("/api/roles/".length,-"/permissions".length) : null;
+  if(rolePermissionPath && /^\\d+$/.test(rolePermissionPath) && request.method==="PUT") {
+    if(!can(user,"users.roles.manage")) return json({error:"دسترسی کافی ندارید."},403);
+    const roleId=Number(rolePermissionPath), body=await request.json().catch(()=>null);
+    const names=[...new Set((body?.permissions||[]).map(x=>String(x)))];
+    if(!Array.isArray(body?.permissions) || names.length!==body.permissions.length) return json({error:"فهرست مجوزها معتبر نیست."},400);
+    const role=await env.DB.prepare("SELECT id,name FROM roles WHERE id=?").bind(roleId).first();
+    if(!role) return json({error:"نقش پیدا نشد."},404);
+    for(const name of names) if(!await env.DB.prepare("SELECT id FROM permissions WHERE name=?").bind(name).first()) return json({error:"مجوز تعریف نشده است: "+name},400);
+    await env.DB.prepare("DELETE FROM role_permissions WHERE role_id=?").bind(roleId).run();
+    for(const name of names) await env.DB.prepare("INSERT INTO role_permissions(role_id,permission_id) SELECT ?,id FROM permissions WHERE name=?").bind(roleId,name).run();
+    await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("role_permissions_updated:"+role.name+":by:"+user.id).run();
+    return json({ok:true});
+  }
   if (request.method==="POST" && url.pathname==="/api/films") {\n    if(!can(user,"films.create")) return json({error:"مجوز ثبت فیلم را ندارید."},403);
     const b=await request.json().catch(()=>null);
     if(!b) return json({error:"داده نامعتبر است."},400);
