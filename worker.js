@@ -47,7 +47,7 @@ const HTML = String.raw`<!doctype html>
 <dialog id="awards-modal" class="modal"><form id="awards-form"><div class="modalhead"><h3>مدیریت جوایز فیلم</h3><button type="button" class="close" id="awards-close">×</button></div><div class="modalbody"><p class="section-help">نام جایزه از فهرست موجود پیشنهاد می‌شود؛ سال و بخش را وارد کنید.</p><div id="film-awards"></div><datalist id="award-suggestions"></datalist><button type="button" class="btn light" id="add-film-award">＋ افزودن جایزه</button></div><div class="modalfoot"><button class="btn primary" type="submit" id="awards-save">ذخیره جوایز</button><button type="button" class="btn light" id="awards-cancel">انصراف</button><span id="awards-status" class="status"></span></div></form></dialog>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let me=null,adminPage=1,editingId=null,publicFilms=[],tagValues={genres:[],actors:[]},pendingImages=[],filmLinksCache=[],filmAwardsCache=[];
+let me=null,adminPage=1,editingId=null,tagValues={genres:[],actors:[]},pendingImages=[],filmLinksCache=[],filmAwardsCache=[];
 const login=$('#login-modal'),filmModal=$('#film-modal'),linksModal=$('#links-modal'),awardsModal=$('#awards-modal');
 $('#login-open').onclick=()=>login.showModal();$('#login-close').onclick=()=>login.close();$('#film-close').onclick=()=>filmModal.close();$('#film-cancel').onclick=()=>filmModal.close();$('#links-close').onclick=()=>linksModal.close();$('#links-cancel').onclick=()=>linksModal.close();$('#awards-close').onclick=()=>awardsModal.close();$('#awards-cancel').onclick=()=>awardsModal.close();
 function fa(n){return Number(n||0).toLocaleString('fa-IR')}
@@ -56,7 +56,7 @@ async function refreshMe(){try{const r=await fetch('/api/me',{cache:'no-store'})
 $('#admin-open').onclick=async()=>{if(await refreshMe()){setView(true);adminPage=1;writeAdminUrl(true);await loadAdmin()}};$('#site-open').onclick=()=>{setView(false);clearAdminUrl(true);loadPublic()};
 $('#logout').onclick=async()=>{await fetch('/api/logout',{method:'POST'});me={authenticated:false};setView(false);clearAdminUrl(true);$('#user-state').textContent='';await refreshMe();await loadPublic()};
 document.querySelectorAll('.navitem').forEach(b=>b.onclick=async()=>{document.querySelectorAll('.navitem').forEach(x=>x.classList.toggle('active',x===b));const overview=b.dataset.tab==='overview';$('#overview').classList.toggle('hidden',!overview);$('#film-management').classList.toggle('hidden',overview);$('#admin-heading').textContent=overview?'نمای کلی':'مدیریت فیلم‌ها';$('#admin-caption').textContent=overview?'آمار کلی کتابخانه':'ثبت، ویرایش و سازمان‌دهی اطلاعات فیلم‌ها';$('#new-film').classList.toggle('hidden',overview);const state=new URLSearchParams(location.search);if(overview)state.set('tab','overview');else state.delete('tab');history.replaceState({},'',location.pathname+'?'+state.toString());if(overview)await loadStats()});
-let publicPage=1,publicPageSize=20,publicTotalPages=1,publicData=null;
+let publicPage=1,publicPageSize=20,publicTotalPages=1;
 function currentPublicParams(){
  const p=new URLSearchParams(),fromUrl=new URLSearchParams(location.search),detailMode=fromUrl.has('film');
  const values={q:$('#public-q').value||(detailMode?fromUrl.get('q')||'':''),year:$('#public-year').value||(detailMode?fromUrl.get('year')||'':''),genre:$('#public-genre').value||(detailMode?fromUrl.get('genre')||'':''),dubbed:$('#public-dub').value||(detailMode?fromUrl.get('dubbed')||'':''),sort:$('#public-sort').value||(detailMode?fromUrl.get('sort')||'':'release_year_desc'),page:String(publicPage),pageSize:String(publicPageSize)};
@@ -90,7 +90,7 @@ async function loadPublic(){
  $('#public-films').innerHTML='<div class="panel empty">در حال دریافت فیلم‌ها...</div>';
  try{
   const r=await fetch('/api/v1/films?'+params);if(!r.ok)throw new Error('دریافت فهرست فیلم‌ها ناموفق بود');
-  const data=await r.json();publicData=data;publicTotalPages=data.totalPages||1;populatePublicFilters(data.filters||{},p.get('year')||'',p.get('genre')||'');
+  const data=await r.json();publicTotalPages=data.totalPages||1;populatePublicFilters(data.filters||{},p.get('year')||'',p.get('genre')||'');
   if(publicPage>publicTotalPages){publicPage=publicTotalPages;writePublicUrl(false);return loadPublic()}
   renderPublic(data);
   writePublicUrl(false);
