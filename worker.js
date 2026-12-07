@@ -7,6 +7,7 @@ OPENAPI.components.schemas.Film.properties.links={type:"array",items:{"$ref":"#/
 OPENAPI.components.schemas.FilmLink={type:"object",properties:{id:{type:"integer"},title:{type:"string"},quality:{type:"string"},url:{type:"string",format:"uri"},audio_type:{type:"string",enum:["original","dubbed"]}}};
 OPENAPI.components.schemas.Film.properties.images={type:"array",items:{type:"object",properties:{id:{type:"integer"},url:{type:"string",format:"uri"},is_primary:{type:"boolean"}}}};
 OPENAPI.paths["/api/v1/suggestions"]={get:{summary:"پیشنهاد ژانر، بازیگر و کارگردان موجود",security:[{BrowserSession:[]},{BearerAuth:[]}],parameters:[{name:"type",in:"query",required:true,schema:{type:"string",enum:["genre","actor","director"]}},{name:"q",in:"query",schema:{type:"string"}}],responses:{"200":{description:"پیشنهادها"}}}};
+OPENAPI.paths["/api/films/{id}/links"]={get:{summary:"دریافت لینک‌های فیلم",security:[{BrowserSession:[]},{BearerAuth:[]}],responses:{"200":{description:"لینک‌های فیلم"}}},put:{summary:"جایگزینی لینک‌های فیلم",security:[{BrowserSession:[]},{BearerAuth:[]}],requestBody:{required:true,content:{"application/json":{schema:{type:"object",required:["links"],properties:{links:{type:"array",items:{"$ref":"#/components/schemas/FilmLink"}}}}}}},responses:{"200":{description:"لینک‌ها ذخیره شدند"}}}};
 OPENAPI.paths["/api/films/{id}/images"]={post:{summary:"بارگذاری تصویر فیلم",security:[{BrowserSession:[]},{BearerAuth:[]}],requestBody:{required:true,content:{"multipart/form-data":{schema:{type:"object",required:["file"],properties:{file:{type:"string",format:"binary"},alt_text:{type:"string"}}}}}},responses:{"201":{description:"تصویر بارگذاری شد"}}}};
 OPENAPI.paths["/api/films/{id}/images/{imageId}"]={delete:{summary:"حذف تصویر فیلم",security:[{BrowserSession:[]},{BearerAuth:[]}],responses:{"200":{description:"تصویر حذف شد"}}},put:{summary:"انتخاب تصویر اصلی",security:[{BrowserSession:[]},{BearerAuth:[]}],responses:{"200":{description:"تصویر اصلی تغییر کرد"}}}};
 const HTML = String.raw`<!doctype html>
@@ -323,6 +324,21 @@ async function api(request, env, url) {
     if(!table)return json({error:"نوع پیشنهاد معتبر نیست."},400);
     const {results=[]}=await env.DB.prepare("SELECT name FROM "+table+" WHERE (?='' OR name LIKE '%'||?||'%') ORDER BY name COLLATE NOCASE LIMIT 15").bind(q,q).all();
     return json(results.map(x=>x.name));
+  }
+  const filmLinksPath=url.pathname.match(/^\/api\/films\/(\d+)\/links$/);
+  if(filmLinksPath && ["GET","PUT"].includes(request.method)){
+    const filmId=Number(filmLinksPath[1]);
+    if(!can(user,"films.create")&&!can(user,"films.update"))return json({error:"دسترسی مدیریت فیلم لازم است."},403);
+    const film=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(filmId).first();
+    if(!film)return json({error:"فیلم پیدا نشد."},404);
+    if(request.method==="GET"){
+      const {results=[]}=await env.DB.prepare("SELECT id,title,quality,url,audio_type,sort_order FROM film_links WHERE film_id=? ORDER BY sort_order,id").bind(filmId).all();
+      return json(results);
+    }
+    const body=await request.json().catch(()=>null),links=normalizeLinks(body?.links);
+    if(links===null)return json({error:"هر لینک باید عنوان، کیفیت، نشانی معتبر و نوع صوت داشته باشد."},400);
+    try{await replaceFilmLinks(env.DB,filmId,links);await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(filmId,"links_updated:by:"+user.id).run();return json({ok:true,count:links.length});}
+    catch{return json({error:"ذخیره لینک‌ها انجام نشد."},400);}
   }
   const imagePath=url.pathname.match(/^\/api\/films\/(\d+)\/images(?:\/(\d+))?(?:\/(primary))?$/);
   if(imagePath && ["POST","DELETE","PUT"].includes(request.method)){
