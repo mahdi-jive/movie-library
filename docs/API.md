@@ -36,7 +36,7 @@ console.log(result.token); // فقط همین بار نمایش داده می‌
 صفحه عمومی از API صفحه‌بندی‌شده استفاده می‌کند. پارامترهای URL سایت:
 - `q`: جستجوی کلی در تمام اطلاعات فیلم؛ شامل عنوان‌ها، کارگردان، بازیگران، ژانرها، کشور، خلاصه داستان، امتیاز، لینک IMDb، لینک‌های فیلم، جوایز و توضیحات تصاویر
 - `year`، `genre`، `dubbed`: فیلترهای عمومی
-- فیلترهای پیشرفته: `titleFa`، `titleOriginal`، `director`، `actor`، `country`، `synopsis`، `award`، `link`، `yearFrom`، `yearTo`، `ratingMin` و `ratingMax`
+- فیلترهای پیشرفته: `titleFa`، `titleOriginal`، `director`، `actor`، `country`، `synopsis`، `award`، `link`، `imdbUrl`، `yearFrom`، `yearTo`، `ratingMin`، `ratingMax`، `runtimeMin` و `runtimeMax`
 - `sort`: مرتب‌سازی
 - `page`: شماره صفحه
 - `pageSize`: تعداد در صفحه (۱۰، ۲۰، ۵۰ یا ۱۰۰ در رابط سایت؛ API حداکثر ۱۰۰)
