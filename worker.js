@@ -63,7 +63,7 @@ async function currentUser(request, env) {
 }
 async function authenticatedUser(request,env) {
   const auth=request.headers.get("Authorization")||"";
-  const match=auth.match(/^Bearer\\s+(mlv1_[A-Za-z0-9_-]+)$/i);
+  const match=auth.match(/^Bearer\s+(mlv1_[A-Za-z0-9_-]+)$/i);
   if(!match) return currentUser(request,env);
   const tokenHash=await hash(match[1]), now=Math.floor(Date.now()/1000);
   const token=await env.DB.prepare("SELECT user_id FROM api_tokens WHERE token_hash=? AND revoked_at IS NULL AND expires_at>?").bind(tokenHash,now).first();
@@ -157,7 +157,7 @@ async function githubAuth(request, env, url) {
 }
 async function api(request, env, url) {
   const bearerHeader=request.headers.get("Authorization")||"";
-  const usesBearer=/^Bearer\\s+\\S+$/i.test(bearerHeader);
+  const usesBearer=/^Bearer\s+\S+$/i.test(bearerHeader);
   if (["POST","PUT","PATCH","DELETE"].includes(request.method) && !usesBearer && request.headers.get("Origin") !== new URL(request.url).origin) return json({error:"درخواست نامعتبر است."},403);
   if(request.method==="GET" && url.pathname==="/openapi.json") return json(OPENAPI);
   if(request.method==="GET" && url.pathname==="/api/v1/films") {
@@ -219,7 +219,7 @@ async function api(request, env, url) {
     }
     return json(out);
   }
-  const filmById=url.pathname.match(/^\\/api\\/(?:v1\\/)?films\\/(\\d+)$/);
+  const filmById=url.pathname.match(/^\/api\/(?:v1\/)?films\/(\d+)$/);
   if(filmById && request.method==="GET"){
     const id=Number(filmById[1]), f=await env.DB.prepare("SELECT * FROM films WHERE id=?").bind(id).first();
     if(!f)return json({error:"فیلم پیدا نشد."},404);
@@ -234,7 +234,7 @@ async function api(request, env, url) {
   }
   const sessionUser=await currentUser(request,env);
   const user=await authenticatedUser(request,env);
-  const tokenPath=url.pathname.match(/^\\/api\\/tokens(?:\\/(\\d+))?$/);
+  const tokenPath=url.pathname.match(/^\/api\/tokens(?:\/(\d+))?$/);
   if(tokenPath && ["GET","POST","DELETE"].includes(request.method)) {
     if(!sessionUser || !can(sessionUser,"users.roles.manage")) return json({error:"مدیریت توکن‌ها فقط با نشست مدیر مجاز است."},403);
     if(request.method==="GET") {
