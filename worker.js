@@ -63,8 +63,9 @@ async function currentUser(request, env) {
 }
 async function authenticatedUser(request,env) {
   const auth=request.headers.get("Authorization")||"";
+  if(!auth) return currentUser(request,env);
   const match=auth.match(/^Bearer\s+(mlv1_[A-Za-z0-9_-]+)$/i);
-  if(!match) return currentUser(request,env);
+  if(!match) return null;
   const tokenHash=await hash(match[1]), now=Math.floor(Date.now()/1000);
   const token=await env.DB.prepare("SELECT user_id FROM api_tokens WHERE token_hash=? AND revoked_at IS NULL AND expires_at>?").bind(tokenHash,now).first();
   if(!token) return null;
@@ -83,8 +84,24 @@ function randomToken() {
   const bytes=crypto.getRandomValues(new Uint8Array(32));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
 }
-function authFailure(message, status=400) {
-  return new Response(message, {status, headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
+function authFailure(message, status=400, extraHeaders={}) {
+  return new Response(message, {status, headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store",...extraHeaders}});
+}
+async function checkLoginRateLimit(request, env) {
+  const now=Math.floor(Date.now()/1000);
+  const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+  const dailyKey=await hash(ip+":"+Math.floor(now/86400));
+  await env.DB.prepare(
+    "INSERT INTO auth_rate_limits(key_hash,window_started_at,attempts,blocked_until,updated_at) VALUES(?,?,1,0,?) " +
+    "ON CONFLICT(key_hash) DO UPDATE SET " +
+    "attempts=CASE WHEN auth_rate_limits.window_started_at<=excluded.window_started_at-900 THEN 1 ELSE MIN(auth_rate_limits.attempts+1,11) END, " +
+    "window_started_at=CASE WHEN auth_rate_limits.window_started_at<=excluded.window_started_at-900 THEN excluded.window_started_at ELSE auth_rate_limits.window_started_at END, " +
+    "blocked_until=CASE WHEN auth_rate_limits.window_started_at<=excluded.window_started_at-900 THEN 0 WHEN auth_rate_limits.attempts>=10 THEN auth_rate_limits.window_started_at+900 ELSE auth_rate_limits.blocked_until END, " +
+    "updated_at=excluded.updated_at"
+  ).bind(dailyKey,now,now).run();
+  const row=await env.DB.prepare("SELECT blocked_until FROM auth_rate_limits WHERE key_hash=?").bind(dailyKey).first();
+  const retryAfter=Math.max(0,Number(row?.blocked_until||0)-now);
+  return {allowed:retryAfter===0,retryAfter};
 }
 async function githubAuth(request, env, url) {
   const redirectUri=env.GITHUB_REDIRECT_URI;
@@ -93,6 +110,8 @@ async function githubAuth(request, env, url) {
   const clearState="gh_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/auth/github; Max-Age=0";
   if(url.pathname==="/auth/github" && request.method==="GET") {
     if(!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) return authFailure("تنظیمات ورود GitHub کامل نیست.",503);
+    const rate=await checkLoginRateLimit(request,env);
+    if(!rate.allowed) return authFailure("تعداد درخواست‌های ورود بیش از حد مجاز است. کمی بعد دوباره تلاش کنید.",429,{"retry-after":String(rate.retryAfter)});
     const state=randomToken();
     const authorize=new URL("https://github.com/login/oauth/authorize");
     authorize.searchParams.set("client_id",env.GITHUB_CLIENT_ID);
@@ -126,9 +145,8 @@ async function githubAuth(request, env, url) {
       ]);
       if(!userResponse.ok || !emailResponse.ok) throw new Error("github_profile_failed");
       const [githubUser,emails]=await Promise.all([userResponse.json(),emailResponse.json()]);
-      const verifiedEmails=Array.isArray(emails)?emails.filter(e=>e.verified===true):[];
-      const primaryEmail=verifiedEmails.find(e=>e.primary===true)||verifiedEmails[0];
-      if(!primaryEmail) throw new Error("verified_email_missing");
+      const primaryEmail=Array.isArray(emails)?emails.find(e=>e.verified===true && e.primary===true):null;
+      if(!primaryEmail) throw new Error("verified_primary_email_missing");
       const email=norm(primaryEmail.email);
       const displayName=String(githubUser.name||githubUser.login||"").slice(0,160);
       let account=await env.DB.prepare("SELECT id FROM users WHERE auth_provider='github' AND provider_user_id=?").bind(String(githubUser.id)).first();
@@ -143,6 +161,8 @@ async function githubAuth(request, env, url) {
         if(adminRole) await env.DB.prepare("INSERT OR IGNORE INTO user_roles(user_id,role_id) VALUES(?,?)").bind(account.id,adminRole.id).run();
       }
       const now=Math.floor(Date.now()/1000), sessionToken=randomToken()+randomToken();
+      await env.DB.prepare("DELETE FROM sessions WHERE expires_at<=?").bind(now).run();
+      await env.DB.prepare("DELETE FROM auth_rate_limits WHERE updated_at<?").bind(now-172800).run();
       await env.DB.prepare("INSERT INTO sessions(id,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await hash(sessionToken),account.id,now+86400,now).run();
       await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("github_login:"+String(githubUser.id||"unknown")).run();
       const responseHeaders=new Headers({"location":appOrigin+"/","cache-control":"no-store"});
@@ -157,7 +177,7 @@ async function githubAuth(request, env, url) {
 }
 async function api(request, env, url) {
   const bearerHeader=request.headers.get("Authorization")||"";
-  const usesBearer=/^Bearer\s+\S+$/i.test(bearerHeader);
+  const usesBearer=/^Bearer\s+mlv1_[A-Za-z0-9_-]+$/i.test(bearerHeader);
   if (["POST","PUT","PATCH","DELETE"].includes(request.method) && !usesBearer && request.headers.get("Origin") !== new URL(request.url).origin) return json({error:"درخواست نامعتبر است."},403);
   if(request.method==="GET" && url.pathname==="/openapi.json") return json(OPENAPI);
   if(request.method==="GET" && url.pathname==="/api/v1/films") {
