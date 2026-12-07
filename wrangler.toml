@@ -1,0 +1,8 @@
+name = "movie-library"
+main = "worker.js"
+compatibility_date = "2026-12-07"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "movie-library-db"
+database_id = "d73d45e9-e044-49ba-9da3-90023eb787c8"
