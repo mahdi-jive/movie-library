@@ -56,6 +56,62 @@ async function checkLoginRateLimit(request, env) {
   const retryAfter=Math.max(0,Number(row?.blocked_until||0)-now);
   return {allowed:retryAfter===0,retryAfter};
 }
+
+async function derivePassword(password, salt, iterations=310000) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations}, key, 256);
+  return [...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+function bytesFromHex(value) {
+  return new Uint8Array((value.match(/.{2}/g)||[]).map(x=>parseInt(x,16)));
+}
+function constantTimeEqual(a,b) {
+  const left=bytesFromHex(a),right=bytesFromHex(b);
+  let diff=left.length^right.length;
+  for(let i=0;i<Math.max(left.length,right.length);i++) diff|=(left[i]||0)^(right[i]||0);
+  return diff===0;
+}
+async function createPasswordCredential(password) {
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  const iterations=310000;
+  return {salt:[...salt].map(x=>x.toString(16).padStart(2,"0")).join(""),hash:await derivePassword(password,salt,iterations),iterations};
+}
+async function emailPasswordAuth(request, env) {
+  if(request.method!=="POST") return authFailure("روش درخواست پشتیبانی نمی‌شود.",405);
+  const origin=request.headers.get("Origin");
+  if(origin!==new URL(request.url).origin) return authFailure("درخواست نامعتبر است.",403);
+  const rate=await checkLoginRateLimit(request,env);
+  if(!rate.allowed) return authFailure("تعداد تلاش‌های ورود بیش از حد مجاز است. کمی بعد دوباره تلاش کنید.",429,{"retry-after":String(rate.retryAfter)});
+  let body;
+  try { body=await request.json(); } catch { return authFailure("اطلاعات ورود معتبر نیست.",400); }
+  const email=norm(body?.email).slice(0,254);
+  const password=typeof body?.password==="string"?body.password:"";
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length<1 || password.length>256) return authFailure("ایمیل یا رمز عبور نادرست است.",401);
+  const ownerEmail=norm(env.OWNER_EMAIL);
+  const account=ownerEmail && email===ownerEmail
+    ? await env.DB.prepare("SELECT u.id,u.email,u.display_name FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE lower(u.email)=? AND r.name='Admin' LIMIT 1").bind(email).first()
+    : null;
+  let credential=account?await env.DB.prepare("SELECT password_hash,password_salt,iterations FROM user_credentials WHERE user_id=?").bind(account.id).first():null;
+  if(account && !credential && env.ADMIN_INITIAL_PASSWORD) {
+    const initial=await createPasswordCredential(env.ADMIN_INITIAL_PASSWORD);
+    await env.DB.prepare("INSERT OR IGNORE INTO user_credentials(user_id,password_hash,password_salt,iterations) VALUES(?,?,?,?)").bind(account.id,initial.hash,initial.salt,initial.iterations).run();
+    credential=await env.DB.prepare("SELECT password_hash,password_salt,iterations FROM user_credentials WHERE user_id=?").bind(account.id).first();
+  }
+  const salt=credential?.password_salt||"00000000000000000000000000000000";
+  const supplied=await derivePassword(password,bytesFromHex(salt),Number(credential?.iterations)||310000);
+  if(!account || !credential || !constantTimeEqual(supplied,credential.password_hash)) return authFailure("ایمیل یا رمز عبور نادرست است.",401);
+  const now=Math.floor(Date.now()/1000),sessionToken=randomToken()+randomToken();
+  await env.DB.prepare("DELETE FROM sessions WHERE expires_at<=?").bind(now).run();
+  await env.DB.prepare("DELETE FROM auth_rate_limits WHERE updated_at<?").bind(now-172800).run();
+  await env.DB.prepare("INSERT INTO sessions(id,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await hash(sessionToken),account.id,now+86400,now).run();
+  await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("email_login:"+email).run();
+  return new Response(JSON.stringify({authenticated:true}),{status:200,headers:{
+    "content-type":"application/json; charset=utf-8",
+    "cache-control":"no-store",
+    "set-cookie":"ml_session="+sessionToken+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400"
+  }});
+}
+
 async function githubAuth(request, env, url) {
   const redirectUri=env.GITHUB_REDIRECT_URI;
   if(!redirectUri) return authFailure("نشانی بازگشت OAuth تنظیم نشده است.",503);
@@ -129,4 +185,4 @@ async function githubAuth(request, env, url) {
   return null;
 }
 
-export { hash, currentUser, authenticatedUser, can, cookieValue, randomToken, authFailure, checkLoginRateLimit, githubAuth };
+export { hash, currentUser, authenticatedUser, can, cookieValue, randomToken, authFailure, checkLoginRateLimit, emailPasswordAuth, githubAuth };
