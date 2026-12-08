@@ -164,3 +164,14 @@ CREATE INDEX ix_film_ratings_film_id ON film_ratings(film_id);
 CREATE TABLE film_comments (id INTEGER PRIMARY KEY AUTOINCREMENT,film_id INTEGER NOT NULL REFERENCES films(id) ON DELETE CASCADE,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,body TEXT NOT NULL CHECK(length(trim(body)) BETWEEN 3 AND 2000),status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),moderated_by INTEGER REFERENCES users(id),created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX ix_film_comments_film_status ON film_comments(film_id,status,created_at DESC);
 CREATE INDEX ix_film_comments_user_created ON film_comments(user_id,created_at DESC);
+
+
+-- Local password credentials; passwords are stored as PBKDF2 hashes with per-user salts.
+CREATE TABLE user_credentials (
+ user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ password_hash TEXT NOT NULL,
+ password_salt TEXT NOT NULL,
+ iterations INTEGER NOT NULL CHECK(iterations>=100000),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
