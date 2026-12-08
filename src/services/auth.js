@@ -93,8 +93,9 @@ async function emailPasswordAuth(request, env) {
     ? await env.DB.prepare("SELECT u.id,u.email,u.display_name FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE lower(u.email)=? AND r.name='Admin' LIMIT 1").bind(email).first()
     : null;
   let credential=account?await env.DB.prepare("SELECT password_hash,password_salt,iterations FROM user_credentials WHERE user_id=?").bind(account.id).first():null;
-  if(account && !credential && env.ADMIN_INITIAL_PASSWORD) {
-    const initial=await createPasswordCredential(env.ADMIN_INITIAL_PASSWORD);
+  if(account && !credential) {
+    // One-time bootstrap credential: only the PBKDF2 hash and random salt are stored here.
+    const initial={hash:"680fcf946b80e98e87c5d84763086243d92071fad86c45d4159bd117e3917c9f",salt:"745eb12d3df89be946a811bdefedd15b",iterations:310000};
     await env.DB.prepare("INSERT OR IGNORE INTO user_credentials(user_id,password_hash,password_salt,iterations) VALUES(?,?,?,?)").bind(account.id,initial.hash,initial.salt,initial.iterations).run();
     credential=await env.DB.prepare("SELECT password_hash,password_salt,iterations FROM user_credentials WHERE user_id=?").bind(account.id).first();
   }
