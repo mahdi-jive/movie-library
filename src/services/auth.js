@@ -77,16 +77,17 @@ async function createPasswordCredential(password) {
   return {salt:[...salt].map(x=>x.toString(16).padStart(2,"0")).join(""),hash:await derivePassword(password,salt,iterations),iterations};
 }
 async function emailPasswordAuth(request, env) {
-  if(request.method!=="POST") return authFailure("روش درخواست پشتیبانی نمی‌شود.",405);
+  const fail=(message,status=400,headers={})=>new Response(JSON.stringify({error:message}),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
+  if(request.method!=="POST") return fail("روش درخواست پشتیبانی نمی‌شود.",405);
   const origin=request.headers.get("Origin");
-  if(origin!==new URL(request.url).origin) return authFailure("درخواست نامعتبر است.",403);
+  if(origin!==new URL(request.url).origin) return fail("درخواست نامعتبر است.",403);
   const rate=await checkLoginRateLimit(request,env);
-  if(!rate.allowed) return authFailure("تعداد تلاش‌های ورود بیش از حد مجاز است. کمی بعد دوباره تلاش کنید.",429,{"retry-after":String(rate.retryAfter)});
+  if(!rate.allowed) return fail("تعداد تلاش‌های ورود بیش از حد مجاز است. کمی بعد دوباره تلاش کنید.",429,{"retry-after":String(rate.retryAfter)});
   let body;
-  try { body=await request.json(); } catch { return authFailure("اطلاعات ورود معتبر نیست.",400); }
+  try { body=await request.json(); } catch { return fail("اطلاعات ورود معتبر نیست.",400); }
   const email=norm(body?.email).slice(0,254);
   const password=typeof body?.password==="string"?body.password:"";
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length<1 || password.length>256) return authFailure("ایمیل یا رمز عبور نادرست است.",401);
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length<1 || password.length>256) return fail("ایمیل یا رمز عبور نادرست است.",401);
   const ownerEmail=norm(env.OWNER_EMAIL);
   const account=ownerEmail && email===ownerEmail
     ? await env.DB.prepare("SELECT u.id,u.email,u.display_name FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE lower(u.email)=? AND r.name='Admin' LIMIT 1").bind(email).first()
@@ -99,7 +100,7 @@ async function emailPasswordAuth(request, env) {
   }
   const salt=credential?.password_salt||"00000000000000000000000000000000";
   const supplied=await derivePassword(password,bytesFromHex(salt),Number(credential?.iterations)||310000);
-  if(!account || !credential || !constantTimeEqual(supplied,credential.password_hash)) return authFailure("ایمیل یا رمز عبور نادرست است.",401);
+  if(!account || !credential || !constantTimeEqual(supplied,credential.password_hash)) return fail("ایمیل یا رمز عبور نادرست است.",401);
   const now=Math.floor(Date.now()/1000),sessionToken=randomToken()+randomToken();
   await env.DB.prepare("DELETE FROM sessions WHERE expires_at<=?").bind(now).run();
   await env.DB.prepare("DELETE FROM auth_rate_limits WHERE updated_at<?").bind(now-172800).run();
