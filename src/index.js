@@ -1,11 +1,12 @@
 import { api } from "./routes/api.js";
-import { githubAuth } from "./services/auth.js";
+import { githubAuth, emailPasswordAuth } from "./services/auth.js";
 import { json } from "./lib/http.js";
 import { OPENAPI } from "./openapi.js";
 
 export default { async fetch(request,env) {
   const url=new URL(request.url);
   if(request.method==="OPTIONS") return new Response(null,{status:204});
+  if(url.pathname==="/auth/email") return emailPasswordAuth(request,env);
   if(url.pathname==="/auth/github" || url.pathname==="/auth/github/callback") { const authResponse=await githubAuth(request,env,url); if(authResponse) return authResponse; }
   if(url.pathname==="/openapi.json" && request.method==="GET") return json(OPENAPI);
   if(url.pathname.startsWith("/media/") && request.method==="GET"){
