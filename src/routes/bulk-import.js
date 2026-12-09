@@ -10,6 +10,24 @@ export async function bulkImport(request, env, url) {
   }
 
   const raw = url.searchParams.get("data");
+  if (raw && raw.length <= 7000) {
+    let patch;
+    try { patch = JSON.parse(raw); } catch { patch = null; }
+    if (patch?.update_synopsis === true) {
+      const title = String(patch.title_original || "").trim();
+      const year = Number(patch.release_year);
+      const synopsis = String(patch.synopsis || "").trim();
+      if (!title || !Number.isInteger(year) || year < 1895 || year > new Date().getUTCFullYear() || !synopsis || synopsis.length > 5000) {
+        return json({ error: "اطلاعات خلاصه داستان نامعتبر است." }, 400);
+      }
+      const existing = await env.DB.prepare(
+        "SELECT id FROM films WHERE lower(title_original)=lower(?) AND release_year=? LIMIT 1"
+      ).bind(title, year).first();
+      if (!existing) return json({ error: "فیلم برای به‌روزرسانی پیدا نشد." }, 404);
+      await env.DB.prepare("UPDATE films SET synopsis=? WHERE id=?").bind(synopsis, existing.id).run();
+      return json({ ok: true, updated: true, id: existing.id });
+    }
+  }
   if (!raw || raw.length > 7000) return json({ error: "داده ارسال نشده یا بیش از حد بزرگ است." }, 400);
 
   let b;
