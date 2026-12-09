@@ -13,7 +13,7 @@ async function serveAssets(request, env, url) {
 
   if (url.pathname === "/") {
     const modalPattern = /<dialog\b(?=[^>]*\bid=["']login-modal["'])[^>]*>[\s\S]*?<\/dialog>/i;
-    const loginMarkup = '<dialog id="login-modal" class="modal"><div class="loginbox"><button class="close" id="login-close" style="float:left">×</button><div class="logo">♙</div><h2>ورود به حساب</h2><p>با حساب ایمیل مدیر یا GitHub وارد شوید.</p><form id="email-login-form"><label>ایمیل<input class="field" name="email" type="email" autocomplete="username" required maxlength="254" value="mahdi.jive@gmail.com"></label><label>رمز عبور<input class="field" name="password" type="password" autocomplete="current-password" required maxlength="256"></label><button class="btn primary" type="submit" id="email-login-submit">ورود با ایمیل</button></form><div class="section-help">یا</div><a class="btn outline" href="/auth/github">ورود با GitHub</a><p id="login-error" role="alert"></p></div></dialog>';
+    const loginMarkup = '<dialog id="login-modal" class="modal"><div class="loginbox"><button class="close" id="login-close" style="float:left">×</button><div class="logo">♙</div><h2>ورود به حساب</h2><p>با حساب ایمیل مدیر یا GitHub وارد شوید.</p><form id="email-login-form"><label>ایمیل<input class="field" name="email" type="email" autocomplete="username" required maxlength="254" value="mahdi.jive@gmail.com"></label><label>رمز عبور<input class="field" name="password" type="password" autocomplete="current-password" required maxlength="256"></label><button class="btn primary" type="submit" id="email-login-submit">ورود با ایمیل</button></form><div class="section-help">یا</div><a class="btn primary" href="/auth/github">ورود با GitHub</a><p id="login-error" role="alert"></p></div></dialog>';
 
     if (!content.includes('id="email-login-form"')) {
       if (modalPattern.test(content)) content = content.replace(modalPattern, loginMarkup);
@@ -21,7 +21,7 @@ async function serveAssets(request, env, url) {
     } else if (!content.includes('href="/auth/github"')) {
       content = content.replace(
         modalPattern,
-        modal => modal.replace(/<\/dialog>/i, '<div class="section-help">یا</div><a class="btn outline" href="/auth/github">ورود با GitHub</a></dialog>')
+        modal => modal.replace(/<\/dialog>/i, '<div class="section-help">یا</div><a class="btn primary" href="/auth/github">ورود با GitHub</a></dialog>')
       );
     }
   }
