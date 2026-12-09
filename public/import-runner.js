@@ -7,11 +7,17 @@
     fileStatus = file.status;
     contentType = file.headers.get("content-type") || "";
     encoded = (await file.text()).trim();
-    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
-      throw new Error("Bad base64 source: status=" + fileStatus + ", type=" + contentType + ", length=" + encoded.length + ", start=" + encoded.slice(0,40));
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const bytes = [];
+    let accumulator = 0, bits = 0;
+    for (const ch of encoded.replace(/=+$/, "")) {
+      const value = alphabet.indexOf(ch);
+      if (value < 0) throw new Error("Invalid base64 character: " + ch);
+      accumulator = (accumulator << 6) | value;
+      bits += 6;
+      if (bits >= 8) { bits -= 8; bytes.push((accumulator >> bits) & 255); }
     }
-    const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    const stream = new Blob([Uint8Array.from(bytes)]).stream().pipeThrough(new DecompressionStream("gzip"));
     const films = JSON.parse(await new Response(stream).text());
     const results = [];
     for (const film of films) {
