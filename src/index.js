@@ -2,7 +2,6 @@ import { api } from "./routes/api.js";
 import { githubAuth, emailPasswordAuth } from "./services/auth.js";
 import { json } from "./lib/http.js";
 import { OPENAPI } from "./openapi.js";
-import { bulkImport } from "./routes/bulk-import.js";
 
 async function serveAssets(request, env, url) {
   const response = await env.ASSETS.fetch(request);
@@ -42,7 +41,6 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204 });
-    if (url.pathname === "/__bulk-import" && request.method === "GET") return bulkImport(request, env, url);
     if (url.pathname === "/auth/email") return emailPasswordAuth(request, env);
     if (url.pathname === "/auth/github" || url.pathname === "/auth/github/callback") {
       const authResponse = await githubAuth(request, env, url);
