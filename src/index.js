@@ -56,7 +56,7 @@ export default {
     }
     if (url.pathname === "/openapi.json" && request.method === "GET") return json(OPENAPI);
     if (url.pathname.startsWith("/media/") && request.method === "GET") {
-      if (!env.IMAGES) return new Response("Image storage unavailable", { status: 503 });
+      if (!env.IMAGE_BUCKET) return new Response("Image storage unavailable", { status: 503 });
       let key;
       try {
         key = decodeURIComponent(url.pathname.slice("/media/".length));
@@ -64,7 +64,7 @@ export default {
         return new Response("Not found", { status: 404 });
       }
       if (!key || key.includes("..") || key.startsWith("/")) return new Response("Not found", { status: 404 });
-      const object = await env.IMAGES.get(key);
+      const object = await env.IMAGE_BUCKET.get(key);
       if (!object) return new Response("Not found", { status: 404 });
       const headers = new Headers();
       object.writeHttpMetadata(headers);
