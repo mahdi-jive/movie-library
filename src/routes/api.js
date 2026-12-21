@@ -3,6 +3,24 @@ import { json, norm } from "../lib/http.js";
 import { resolveNamedId, normalizeLinks, replaceFilmLinks, normalizeAwards, resolveAwardCategory, replaceFilmAwards, validImdbRating, validReleaseYear, validText, validYearValue, validateFilmFields, uniqueNames } from "../domain/film.js";
 import { hash, currentUser, authenticatedUser, can, cookieValue, randomToken, authFailure } from "../services/auth.js";
 
+async function hydrateFilmList(db, films, includeLinks=false) {
+  if (!films.length) return [];
+  const placeholders=films.map(()=>"?").join(",");
+  const ids=films.map(f=>f.id);
+  const [genreRows,actorRows,imageRows,linkRows]=await Promise.all([
+    db.prepare("SELECT fg.film_id,g.name,fg.is_primary FROM film_genres fg JOIN genres g ON g.id=fg.genre_id WHERE fg.film_id IN ("+placeholders+") ORDER BY fg.is_primary DESC,g.name").bind(...ids).all(),
+    db.prepare("SELECT fa.film_id,a.name,fa.position FROM film_actors fa JOIN actors a ON a.id=fa.actor_id WHERE fa.film_id IN ("+placeholders+") ORDER BY fa.position").bind(...ids).all(),
+    db.prepare("SELECT film_id,'/media/'||object_key AS url FROM film_images WHERE film_id IN ("+placeholders+") ORDER BY is_primary DESC,sort_order,id").bind(...ids).all(),
+    includeLinks ? db.prepare("SELECT film_id,id,title,quality,url,audio_type FROM film_links WHERE film_id IN ("+placeholders+") ORDER BY film_id,sort_order,id").bind(...ids).all() : Promise.resolve({results:[]})
+  ]);
+  const genres=new Map(),actors=new Map(),images=new Map(),links=new Map();
+  for(const row of genreRows.results){if(!genres.has(row.film_id))genres.set(row.film_id,[]);genres.get(row.film_id).push(row.name);}
+  for(const row of actorRows.results){if(!actors.has(row.film_id))actors.set(row.film_id,[]);actors.get(row.film_id).push(row.name);}
+  for(const row of imageRows.results)if(!images.has(row.film_id))images.set(row.film_id,row.url);
+  for(const row of linkRows.results){if(!links.has(row.film_id))links.set(row.film_id,[]);const {film_id,...link}=row;links.get(film_id).push(link);}
+  return films.map(f=>({...f,genres:genres.get(f.id)||[],actors:actors.get(f.id)||[],primary_image_url:images.get(f.id)||null,...(includeLinks?{links:links.get(f.id)||[]}: {})}));
+}
+
 async function api(request, env, url) {
   const bearerHeader=request.headers.get("Authorization")||"";
   const usesBearer=/^Bearer\s+mlv1_[A-Za-z0-9_-]+$/i.test(bearerHeader);
@@ -30,13 +48,7 @@ async function api(request, env, url) {
     const args=[...globalArgs,year,year,genre,genre,dubbed,dubbed,adv.titleFa,adv.titleFa,adv.titleOriginal,adv.titleOriginal,adv.director,adv.director,adv.actor,adv.actor,adv.country,adv.country,adv.synopsis,adv.synopsis,adv.award,adv.award,adv.award,adv.link,adv.link,adv.link,adv.link,adv.link,adv.imdbUrl,adv.imdbUrl,adv.runtimeMin,adv.runtimeMin,adv.runtimeMax,adv.runtimeMax,adv.yearFrom,adv.yearFrom,adv.yearTo,adv.yearTo,adv.ratingMin,adv.ratingMin,adv.ratingMax,adv.ratingMax];
     const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE "+where).bind(...args).first();
     const {results=[]}=await env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?").bind(...args,pageSize,(page-1)*pageSize).all();
-    const items=[];
-    for(const f of results){
-      const g=await env.DB.prepare("SELECT g.name FROM genres g JOIN film_genres fg ON fg.genre_id=g.id WHERE fg.film_id=? ORDER BY fg.is_primary DESC,g.name").bind(f.id).all();
-      const a=await env.DB.prepare("SELECT a.name FROM actors a JOIN film_actors fa ON fa.actor_id=a.id WHERE fa.film_id=? ORDER BY fa.position").bind(f.id).all();
-      const image=await env.DB.prepare("SELECT '/media/'||object_key AS url FROM film_images WHERE film_id=? ORDER BY is_primary DESC,sort_order,id LIMIT 1").bind(f.id).first();
-      items.push({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name),primary_image_url:image?.url||null});
-    }
+    const items=await hydrateFilmList(env.DB,results);
     const years=await env.DB.prepare("SELECT DISTINCT release_year FROM films ORDER BY release_year DESC").all();
     const genres=await env.DB.prepare("SELECT DISTINCT name FROM genres ORDER BY name").all();
     const total=Number(count?.total||0);
@@ -60,9 +72,7 @@ async function api(request, env, url) {
       const args=[...globalArgs,year,year,genre,genre,dubbed,dubbed];
       const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE "+where).bind(...args).first();
       const {results=[]}=await env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?").bind(...args,pageSize,(page-1)*pageSize).all();
-      const items=[];
-      for(const f of results){const g=await env.DB.prepare("SELECT g.name FROM genres g JOIN film_genres fg ON fg.genre_id=g.id WHERE fg.film_id=? ORDER BY fg.is_primary DESC,g.name").bind(f.id).all();const a=await env.DB.prepare("SELECT a.name FROM actors a JOIN film_actors fa ON fa.actor_id=a.id WHERE fa.film_id=? ORDER BY fa.position").bind(f.id).all();const image=await env.DB.prepare("SELECT '/media/'||object_key AS url FROM film_images WHERE film_id=? ORDER BY is_primary DESC,sort_order,id LIMIT 1").bind(f.id).first();
-      items.push({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name),primary_image_url:image?.url||null});}
+      const items=await hydrateFilmList(env.DB,results);
       const years=await env.DB.prepare("SELECT DISTINCT release_year FROM films ORDER BY release_year DESC").all();
       const genres=await env.DB.prepare("SELECT DISTINCT name FROM genres ORDER BY name").all();
       const stats=await env.DB.prepare("SELECT ROUND(AVG(imdb_rating),1) AS averageRating,MAX(release_year) AS latestYear FROM films").first();
@@ -70,14 +80,7 @@ async function api(request, env, url) {
       return json({items,total,page,totalPages:Math.max(1,Math.ceil(total/pageSize)),pageSize,averageRating:stats?.averageRating,latestYear:stats?.latestYear,filters:{years:years.results.map(x=>x.release_year),genres:genres.results.map(x=>x.name)}});
     }
     const {results=[]}=await env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id ORDER BY f.release_year DESC, f.imdb_rating DESC").all();
-    const out=[];
-    for (const f of results) {
-      const g=await env.DB.prepare("SELECT g.name FROM genres g JOIN film_genres fg ON fg.genre_id=g.id WHERE fg.film_id=? ORDER BY fg.is_primary DESC,g.name").bind(f.id).all();
-      const a=await env.DB.prepare("SELECT a.name FROM actors a JOIN film_actors fa ON fa.actor_id=a.id WHERE fa.film_id=? ORDER BY fa.position").bind(f.id).all();
-      const image=await env.DB.prepare("SELECT '/media/'||object_key AS url FROM film_images WHERE film_id=? ORDER BY is_primary DESC,sort_order,id LIMIT 1").bind(f.id).first();
-      const links=await env.DB.prepare("SELECT id,title,quality,url,audio_type FROM film_links WHERE film_id=? ORDER BY sort_order,id").bind(f.id).all();
-      out.push({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name),links:links.results,primary_image_url:image?.url||null});
-    }
+    const out=await hydrateFilmList(env.DB,results,true);
     return json(out);
   }
   const filmById=url.pathname.match(/^\/api\/(?:v1\/)?films\/(\d+)$/);
