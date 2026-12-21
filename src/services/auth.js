@@ -91,7 +91,7 @@ async function emailPasswordAuth(request, env) {
   const ownerEmail=norm(env.OWNER_EMAIL);
   const account=ownerEmail && email===ownerEmail
     ? await env.DB.prepare("SELECT u.id,u.email,u.display_name FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE lower(u.email)=? AND r.name='Admin' LIMIT 1").bind(email).first()
-    : null;
+    : await env.DB.prepare("SELECT id,email,display_name FROM users WHERE auth_provider='email' AND lower(email)=? LIMIT 1").bind(email).first();
   let credential=account?await env.DB.prepare("SELECT password_hash,password_salt,iterations FROM user_credentials WHERE user_id=?").bind(account.id).first():null;
   if(!account || !credential) return fail("ایمیل یا رمز عبور نادرست است.",401);
   const supplied=await derivePassword(password,bytesFromHex(credential.password_salt),Number(credential.iterations));
@@ -102,6 +102,48 @@ async function emailPasswordAuth(request, env) {
   await env.DB.prepare("INSERT INTO sessions(id,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await hash(sessionToken),account.id,now+86400,now).run();
   await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("email_login:"+email).run();
   return new Response(JSON.stringify({authenticated:true}),{status:200,headers:{
+    "content-type":"application/json; charset=utf-8",
+    "cache-control":"no-store",
+    "set-cookie":"ml_session="+sessionToken+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400"
+  }});
+}
+
+async function emailPasswordRegister(request, env) {
+  const fail=(message,status=400,headers={})=>new Response(JSON.stringify({error:message}),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
+  if(request.method!=="POST") return fail("روش درخواست پشتیبانی نمی‌شود.",405);
+  if(request.headers.get("Origin")!==new URL(request.url).origin) return fail("درخواست نامعتبر است.",403);
+  const rate=await checkLoginRateLimit(request,env);
+  if(!rate.allowed) return fail("تعداد درخواست‌های ثبت‌نام بیش از حد مجاز است. کمی بعد دوباره تلاش کنید.",429,{"retry-after":String(rate.retryAfter)});
+  const body=await request.json().catch(()=>null);
+  if(!body) return fail("اطلاعات ثبت‌نام معتبر نیست.",400);
+  const email=norm(body.email).slice(0,254);
+  const password=typeof body.password==="string"?body.password:"";
+  const displayName=String(body.displayName||"").trim().slice(0,80)||email.split("@")[0];
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("نشانی ایمیل معتبر نیست.",400);
+  if(password.length<8 || password.length>256) return fail("رمز عبور باید حداقل ۸ و حداکثر ۲۵۶ نویسه باشد.",400);
+  if(displayName.length<2) return fail("نام نمایشی باید حداقل ۲ نویسه باشد.",400);
+  if(norm(env.OWNER_EMAIL) && email===norm(env.OWNER_EMAIL)) return fail("این ایمیل برای حساب مدیر رزرو شده است.",409);
+  const duplicate=await env.DB.prepare("SELECT id FROM users WHERE lower(email)=? LIMIT 1").bind(email).first();
+  if(duplicate) return fail("این ایمیل قبلاً ثبت شده است. وارد حساب شوید.",409);
+  const memberRole=await env.DB.prepare("SELECT id FROM roles WHERE name='Member'").first();
+  if(!memberRole) return fail("امکان ثبت‌نام در حال حاضر فعال نیست.",503);
+  const credential=await createPasswordCredential(password);
+  try {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO users(auth_provider,provider_user_id,email,display_name) VALUES('email',?,?,?)").bind(email,email,displayName),
+      env.DB.prepare("INSERT INTO user_roles(user_id,role_id) SELECT id,? FROM users WHERE auth_provider='email' AND provider_user_id=?").bind(memberRole.id,email),
+      env.DB.prepare("INSERT INTO user_credentials(user_id,password_hash,password_salt,iterations) SELECT id,?,?,? FROM users WHERE auth_provider='email' AND provider_user_id=?").bind(credential.hash,credential.salt,credential.iterations,email)
+    ]);
+  } catch {
+    return fail("ثبت‌نام انجام نشد؛ ممکن است ایمیل قبلاً استفاده شده باشد.",409);
+  }
+  const account=await env.DB.prepare("SELECT id FROM users WHERE auth_provider='email' AND provider_user_id=?").bind(email).first();
+  if(!account) return fail("ساخت حساب انجام نشد.",500);
+  const now=Math.floor(Date.now()/1000),sessionToken=randomToken()+randomToken();
+  await env.DB.prepare("DELETE FROM sessions WHERE expires_at<=?").bind(now).run();
+  await env.DB.prepare("INSERT INTO sessions(id,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await hash(sessionToken),account.id,now+86400,now).run();
+  await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("member_registered:"+account.id).run();
+  return new Response(JSON.stringify({authenticated:true}),{status:201,headers:{
     "content-type":"application/json; charset=utf-8",
     "cache-control":"no-store",
     "set-cookie":"ml_session="+sessionToken+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400"
@@ -165,6 +207,10 @@ async function githubAuth(request, env, url) {
         const adminRole=await env.DB.prepare("SELECT id FROM roles WHERE name='Admin'").first();
         if(adminRole) await env.DB.prepare("INSERT OR IGNORE INTO user_roles(user_id,role_id) VALUES(?,?)").bind(account.id,adminRole.id).run();
       }
+      else {
+        const memberRole=await env.DB.prepare("SELECT id FROM roles WHERE name='Member'").first();
+        if(memberRole) await env.DB.prepare("INSERT OR IGNORE INTO user_roles(user_id,role_id) VALUES(?,?)").bind(account.id,memberRole.id).run();
+      }
       const now=Math.floor(Date.now()/1000), sessionToken=randomToken()+randomToken();
       await env.DB.prepare("DELETE FROM sessions WHERE expires_at<=?").bind(now).run();
       await env.DB.prepare("DELETE FROM auth_rate_limits WHERE updated_at<?").bind(now-172800).run();
@@ -214,4 +260,4 @@ async function accountManagement(request, env) {
   return json({ok:true,message:existing?"رمز عبور با موفقیت تغییر کرد.":"رمز عبور با موفقیت تعیین شد."});
 }
 
-export { hash, currentUser, authenticatedUser, can, cookieValue, randomToken, authFailure, checkLoginRateLimit, emailPasswordAuth, githubAuth, accountManagement };
+export { hash, currentUser, authenticatedUser, can, cookieValue, randomToken, authFailure, checkLoginRateLimit, emailPasswordAuth, emailPasswordRegister, githubAuth, accountManagement };
