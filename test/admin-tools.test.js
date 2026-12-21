@@ -35,3 +35,29 @@ test("bulk actions normalize and cap ids", () => {
   assert.deepEqual(asIds([1, "2", 2, -1, 0, "x", 3.2]), [1, 2]);
   assert.equal(asIds(Array.from({ length: 130 }, (_, i) => i + 1)).length, 100);
 });
+
+import { adminTools } from "../src/routes/admin-tools.js";
+
+test("admin endpoints reject anonymous requests", async () => {
+  const request = new Request("https://movie-library.test/api/admin/quality");
+  const response = await adminTools(request, {}, new URL(request.url), null);
+  assert.equal(response.status, 403);
+});
+
+test("bulk import preview rejects unauthorized requests before database access", async () => {
+  const request = new Request("https://movie-library.test/api/admin/films/preview-import", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ films: [] }) });
+  const response = await adminTools(request, {}, new URL(request.url), { permissions: [] });
+  assert.equal(response.status, 403);
+});
+
+test("bulk import preview validates batch size before database access", async () => {
+  const request = new Request("https://movie-library.test/api/admin/films/preview-import", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ films: [] }) });
+  const response = await adminTools(request, {}, new URL(request.url), { id: 1, permissions: ["films.create"] });
+  assert.equal(response.status, 400);
+});
+
+test("unknown admin endpoints fall through without claiming success", async () => {
+  const request = new Request("https://movie-library.test/api/admin/not-implemented");
+  const response = await adminTools(request, {}, new URL(request.url), { id: 1, permissions: ["films.create"] });
+  assert.equal(response, null);
+});
