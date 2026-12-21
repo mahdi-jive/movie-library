@@ -1,6 +1,6 @@
 import { json, norm } from "../lib/http.js";
 import {
-  resolveNamedId, validText, validateFilmFields, uniqueNames
+  resolveNamedId, validText, validateFilmFields, uniqueNames, normalizeLinks, normalizeAwards
 } from "../domain/film.js";
 
 const entityTables = {
@@ -22,6 +22,8 @@ function validateImportFilm(film) {
   if (!Array.isArray(film.genres) || !film.genres.length || !film.genres.every(x => validText(x, 80, true))) return "حداقل یک ژانر معتبر لازم است.";
   if (film.actors !== undefined && (!Array.isArray(film.actors) || !film.actors.every(x => validText(x, 120, true)))) return "فهرست بازیگران معتبر نیست.";
   if (["romance", "romantic", "عاشقانه"].includes(norm(film.genres[0]))) return "ژانر اصلی عاشقانه قابل ثبت نیست.";
+  if (film.links !== undefined && normalizeLinks(film.links) === null) return "فهرست لینک‌ها معتبر نیست.";
+  if (film.awards !== undefined && normalizeAwards(film.awards) === null) return "فهرست جوایز معتبر نیست.";
   if (film.imdb_url) {
     try {
       const u = new URL(film.imdb_url);
@@ -139,7 +141,7 @@ async function adminTools(request, env, url, user) {
       const validation = validateImportFilm(film);
       if (validation) { results.push({ title: film?.title_original || "", status: "invalid", error: validation }); continue; }
       if (await duplicateFilm(env.DB, film)) { results.push({ title: film.title_original, status: "duplicate", error: "این فیلم قبلاً ثبت شده است." }); continue; }
-      const genres = uniqueNames(film.genres), actors = uniqueNames(film.actors || []);
+      const genres = uniqueNames(film.genres), actors = uniqueNames(film.actors || []), links = normalizeLinks(film.links), awards = normalizeAwards(film.awards);
       const director = String(film.director || "").trim();
       const statements = [];
       if (director) statements.push(env.DB.prepare("INSERT OR IGNORE INTO directors(name) VALUES(?)").bind(director));
@@ -150,6 +152,15 @@ async function adminTools(request, env, url, user) {
       const filmIdQuery = "SELECT id FROM films WHERE title_original=? AND release_year=?";
       for (let i = 0; i < genres.length; i++) statements.push(env.DB.prepare("INSERT INTO film_genres(film_id,genre_id,is_primary) SELECT (" + filmIdQuery + "),(SELECT id FROM genres WHERE lower(trim(name))=lower(trim(?)) LIMIT 1),?").bind(film.title_original, Number(film.release_year), genres[i], i === 0 ? 1 : 0));
       for (let i = 0; i < actors.length; i++) statements.push(env.DB.prepare("INSERT INTO film_actors(film_id,actor_id,position) SELECT (" + filmIdQuery + "),(SELECT id FROM actors WHERE lower(trim(name))=lower(trim(?)) LIMIT 1),?").bind(film.title_original, Number(film.release_year), actors[i], i + 1));
+      for (let i = 0; i < links.length; i++) {
+        const link = links[i];
+        statements.push(env.DB.prepare("INSERT INTO film_links(film_id,title,quality,url,audio_type,sort_order) SELECT (" + filmIdQuery + "),?,?,?,?,?").bind(film.title_original, Number(film.release_year), link.title, link.quality, link.url, link.audio_type, i));
+      }
+      for (const award of awards) {
+        statements.push(env.DB.prepare("INSERT OR IGNORE INTO awards(name) VALUES(?)").bind(award.name));
+        statements.push(env.DB.prepare("INSERT OR IGNORE INTO award_categories(award_id,name) SELECT id,? FROM awards WHERE lower(trim(name))=lower(trim(?)) LIMIT 1").bind(award.category, award.name));
+        statements.push(env.DB.prepare("INSERT OR IGNORE INTO film_awards(film_id,award_category_id,award_year) SELECT (" + filmIdQuery + "),(SELECT ac.id FROM award_categories ac JOIN awards aw ON aw.id=ac.award_id WHERE lower(trim(aw.name))=lower(trim(?)) AND lower(trim(ac.name))=lower(trim(?)) LIMIT 1),?").bind(film.title_original, Number(film.release_year), award.name, award.category, award.year));
+      }
       statements.push(env.DB.prepare("INSERT INTO audit_log(film_id,action) SELECT id,'bulk_import' FROM films WHERE title_original=? AND release_year=?").bind(film.title_original, Number(film.release_year)));
       try {
         await env.DB.batch(statements);
