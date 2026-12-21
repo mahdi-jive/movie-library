@@ -23,7 +23,7 @@ function validateImportFilm(film) {
   if (!Array.isArray(film.genres) || !film.genres.length || !film.genres.every(x => validText(x, 80, true))) return "حداقل یک ژانر معتبر لازم است.";
   if (film.actors !== undefined && (!Array.isArray(film.actors) || !film.actors.every(x => validText(x, 120, true)))) return "فهرست بازیگران معتبر نیست.";
   if (["romance", "romantic", "عاشقانه"].includes(norm(film.genres[0]))) return "ژانر اصلی عاشقانه قابل ثبت نیست.";
-  if (film.is_animation === true) return "فیلم انیمیشنی قابل ثبت نیست.";
+  if (film.is_animation === true || film.is_animation === 1) return "فیلم انیمیشنی قابل ثبت نیست.";
   if (film.links !== undefined && normalizeLinks(film.links) === null) return "فهرست لینک‌ها معتبر نیست.";
   if (film.awards !== undefined && normalizeAwards(film.awards) === null) return "فهرست جوایز معتبر نیست.";
   if (film.imdb_url) {
