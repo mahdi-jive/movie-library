@@ -21,16 +21,14 @@ const validFilm = {
   is_animation: false
 };
 
-test("IMDb rating accepts one decimal from 1.0 to 10.0", () => {
-  for (const value of ["1.0", "7.5", "10.0"]) assert.equal(validImdbRating(value), true);
-  for (const value of ["0.9", "7", "7.55", "10.1", "abc"]) assert.equal(validImdbRating(value), false);
+test("IMDb rating accepts any numeric precision from 1 to 10, including below the editorial threshold", () => {
+  for (const value of ["1", "6.8", "7.55", "9.875", "10"]) assert.equal(validImdbRating(value), true);
+  for (const value of ["0.9", "10.1", "abc", ""]) assert.equal(validImdbRating(value), false);
 });
 
-test("release year rejects malformed, historical-out-of-range and future years", () => {
-  assert.equal(validReleaseYear("1895"), true);
-  assert.equal(validReleaseYear(String(new Date().getUTCFullYear())), true);
-  assert.equal(validReleaseYear(String(new Date().getUTCFullYear() + 1)), false);
-  for (const value of ["1894", "02020", "20a0", "2020.0", ""]) assert.equal(validReleaseYear(value), false);
+test("release year allows historical and upcoming years without editorial current-year limits", () => {
+  for (const value of ["1895", "1990", "2020", "2027", "2100"]) assert.equal(validReleaseYear(value), true);
+  for (const value of ["1894", "2101", "02020", "20a0", "2020.0", ""]) assert.equal(validReleaseYear(value), false);
 });
 
 test("text validation rejects control characters and required blanks", () => {
@@ -44,15 +42,17 @@ test("film field validation accepts a valid non-animated film", () => {
   assert.equal(validateFilmFields(validFilm), null);
 });
 
-test("film field validation rejects animation and invalid rating", () => {
+test("film field validation keeps editorial IMDb thresholds out of data validation", () => {
+  assert.equal(validateFilmFields({ ...validFilm, imdb_rating: 6.4 }), null);
+  assert.equal(validateFilmFields({ ...validFilm, imdb_rating: 7.55 }), null);
+  assert.match(validateFilmFields({ ...validFilm, imdb_rating: 10.1 }), /IMDb/);
   assert.match(validateFilmFields({ ...validFilm, is_animation: true }), /انیمیشنی/);
-  assert.match(validateFilmFields({ ...validFilm, imdb_rating: 7.55 }), /IMDb/);
 });
 
-test("film field validation rejects future release years", () => {
-  assert.match(validateFilmFields({ ...validFilm, release_year: new Date().getUTCFullYear() + 1 }), /سال انتشار/);
+test("film field validation allows upcoming release years", () => {
+  assert.equal(validateFilmFields({ ...validFilm, release_year: new Date().getUTCFullYear() + 1 }), null);
 });
 
 test("uniqueNames trims values and removes case-insensitive duplicates", () => {
-  assert.deepEqual(uniqueNames([" Action ", "action", "Drama", "", null, "Drama"]), ["Action", "Drama"]);
+  assert.deepEqual(uniqueNames([" Action ", "action", "Drama", "Cast Member 3", "Cast Member 4", "Cast Member 5", "", null, "Drama"]), ["Action", "Drama", "Cast Member 3", "Cast Member 4", "Cast Member 5"]);
 });
