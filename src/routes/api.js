@@ -417,7 +417,7 @@ async function api(request, env, url) {
   if(filmById && request.method==="DELETE"){
     if(!can(user,"films.delete"))return json({error:"مجوز حذف فیلم را ندارید."},403);
     const id=Number(filmById[1]),existing=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(id).first();if(!existing)return json({error:"فیلم پیدا نشد."},404);
-    if(env.IMAGES){const imageKeys=await env.DB.prepare("SELECT object_key FROM film_images WHERE film_id=?").bind(id).all();for(const image of imageKeys.results)await env.IMAGES.delete(image.object_key);}
+    if(env.IMAGE_BUCKET){const imageKeys=await env.DB.prepare("SELECT object_key FROM film_images WHERE film_id=?").bind(id).all();for(const image of imageKeys.results)await env.IMAGE_BUCKET.delete(image.object_key);}
     await env.DB.batch([env.DB.prepare("DELETE FROM film_genres WHERE film_id=?").bind(id),env.DB.prepare("DELETE FROM film_actors WHERE film_id=?").bind(id),env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(id,"delete"),env.DB.prepare("DELETE FROM films WHERE id=?").bind(id)]);
     return json({ok:true});
   }
