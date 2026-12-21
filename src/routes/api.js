@@ -193,7 +193,7 @@ async function api(request, env, url) {
     catch{return json({error:"ذخیره لینک‌ها انجام نشد."},400);}
   }
   const imagePath=url.pathname.match(/^\/api\/films\/(\d+)\/images(?:\/(\d+))?(?:\/(primary))?$/);
-  if(imagePath && ["POST","DELETE","PUT"].includes(request.method)){
+  if(imagePath && ["POST","DELETE","PUT","PATCH"].includes(request.method)){
     const filmId=Number(imagePath[1]),imageId=Number(imagePath[2]||0);
     if(request.method==="POST" ? (!can(user,"films.create")&&!can(user,"films.update")) : !can(user,"films.update"))return json({error:"مجوز ثبت یا ویرایش تصویر فیلم را ندارید."},403);
     const film=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(filmId).first();
@@ -217,6 +217,13 @@ async function api(request, env, url) {
     }
     const existingImage=await env.DB.prepare("SELECT id,object_key FROM film_images WHERE id=? AND film_id=?").bind(imageId,filmId).first();
     if(!existingImage)return json({error:"تصویر پیدا نشد."},404);
+    if(request.method==="PATCH"){
+      const body=await request.json().catch(()=>null),altText=String(body?.alt_text||"").trim(),sortOrder=Number(body?.sort_order);
+      if(altText.length>200||!Number.isInteger(sortOrder)||sortOrder<0||sortOrder>1000)return json({error:"متن جایگزین یا ترتیب تصویر معتبر نیست."},400);
+      await env.DB.prepare("UPDATE film_images SET alt_text=?,sort_order=? WHERE id=? AND film_id=?").bind(altText||null,sortOrder,imageId,filmId).run();
+      await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(filmId,"image_metadata_updated:by:"+user.id).run();
+      return json({ok:true});
+    }
     if(request.method==="DELETE"){
       await env.IMAGES.delete(existingImage.object_key);
       await env.DB.prepare("DELETE FROM film_images WHERE id=?").bind(imageId).run();
