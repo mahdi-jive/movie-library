@@ -116,7 +116,7 @@ async function api(request, env, url) {
     const [item]=await hydrateFilmList(env.DB,[film]);
     return json({film:item});
   }
-  const recommendationState=url.pathname.match(/^\\/api\\/recommendations\\/(\\d+)\\/state$/);
+  const recommendationState=url.pathname.match(/^\/api\/recommendations\/(\d+)\/state$/);
   if(recommendationState && request.method==="POST"){
     if(!can(user,"recommendations.use"))return json({error:"برای ثبت وضعیت پیشنهاد ابتدا وارد حساب کاربری شوید."},401);
     const filmId=Number(recommendationState[1]),body=await request.json().catch(()=>null),state=body?.state;
