@@ -1,5 +1,5 @@
 import { api } from "./routes/api.js";
-import { githubAuth, emailPasswordAuth, authenticatedUser, can } from "./services/auth.js";
+import { githubAuth, emailPasswordAuth, authenticatedUser, can, accountManagement } from "./services/auth.js";
 import { json } from "./lib/http.js";
 import { OPENAPI } from "./openapi.js";
 
@@ -47,7 +47,7 @@ export default {
       return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     }
     if (request.method === "OPTIONS") return new Response(null, { status: 204 });
-    if (url.pathname === "/auth/email") return emailPasswordAuth(request, env);
+    if (url.pathname === "/auth/email") return emailPasswordAuth(request, env);\n    if (url.pathname === "/api/account") return accountManagement(request, env);
     if (url.pathname === "/auth/github" || url.pathname === "/auth/github/callback") {
       const authResponse = await githubAuth(request, env, url);
       if (authResponse) return authResponse;
