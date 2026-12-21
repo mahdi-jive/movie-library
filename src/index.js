@@ -72,7 +72,13 @@ export default {
       headers.set("cache-control", "public, max-age=31536000, immutable");
       return new Response(object.body, { headers });
     }
-    if (url.pathname.startsWith("/api/")) return api(request, env, url);
+    if (url.pathname.startsWith("/api/")) {
+      try { return await api(request, env, url); }
+      catch (error) {
+        try { await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("error:" + url.pathname + ":" + String(error?.message || "Unhandled API error").slice(0,160)).run(); } catch {}
+        return json({ error: "خطای داخلی سرور رخ داد. جزئیات در گزارش خطا ثبت شد." }, 500);
+      }
+    }
     if (env.ASSETS) return serveAssets(request, env, url);
     return new Response("Not found", { status: 404 });
   }
