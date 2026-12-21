@@ -1,13 +1,14 @@
 import { json, norm } from "../lib/http.js";
 import {
-  resolveNamedId, validText, validateFilmFields, uniqueNames, normalizeLinks, normalizeAwards
+  validText, validateFilmFields, uniqueNames, normalizeLinks, normalizeAwards
 } from "../domain/film.js";
 
 const entityTables = {
   genres: { table: "genres", relation: "film_genres", key: "genre_id" },
   actors: { table: "actors", relation: "film_actors", key: "actor_id" },
   directors: { table: "directors", relation: "films", key: "director_id" },
-  awards: { table: "awards", relation: "award_categories", key: "award_id" }
+  awards: { table: "awards", relation: "award_categories", key: "award_id" },
+  award_categories: { table: "award_categories", relation: "film_awards", key: "award_category_id" }
 };
 
 const asIds = value => Array.isArray(value)
@@ -22,6 +23,7 @@ function validateImportFilm(film) {
   if (!Array.isArray(film.genres) || !film.genres.length || !film.genres.every(x => validText(x, 80, true))) return "حداقل یک ژانر معتبر لازم است.";
   if (film.actors !== undefined && (!Array.isArray(film.actors) || !film.actors.every(x => validText(x, 120, true)))) return "فهرست بازیگران معتبر نیست.";
   if (["romance", "romantic", "عاشقانه"].includes(norm(film.genres[0]))) return "ژانر اصلی عاشقانه قابل ثبت نیست.";
+  if (film.is_animation === true) return "فیلم انیمیشنی قابل ثبت نیست.";
   if (film.links !== undefined && normalizeLinks(film.links) === null) return "فهرست لینک‌ها معتبر نیست.";
   if (film.awards !== undefined && normalizeAwards(film.awards) === null) return "فهرست جوایز معتبر نیست.";
   if (film.imdb_url) {
@@ -229,7 +231,8 @@ async function adminTools(request, env, url, user) {
     const query = type === "genres" ? "SELECT e.id,e.name,COUNT(r.film_id) AS usage_count FROM genres e LEFT JOIN film_genres r ON r.genre_id=e.id GROUP BY e.id ORDER BY e.name"
       : type === "actors" ? "SELECT e.id,e.name,COUNT(r.film_id) AS usage_count FROM actors e LEFT JOIN film_actors r ON r.actor_id=e.id GROUP BY e.id ORDER BY e.name"
       : type === "directors" ? "SELECT e.id,e.name,COUNT(f.id) AS usage_count FROM directors e LEFT JOIN films f ON f.director_id=e.id GROUP BY e.id ORDER BY e.name"
-      : "SELECT e.id,e.name,COUNT(r.award_id) AS usage_count FROM awards e LEFT JOIN award_categories r ON r.award_id=e.id GROUP BY e.id ORDER BY e.name";
+      : type === "awards" ? "SELECT e.id,e.name,COUNT(r.award_id) AS usage_count FROM awards e LEFT JOIN award_categories r ON r.award_id=e.id GROUP BY e.id ORDER BY e.name"
+      : "SELECT e.id,e.name,a.name AS award_name,COUNT(r.film_id) AS usage_count FROM award_categories e JOIN awards a ON a.id=e.award_id LEFT JOIN film_awards r ON r.award_category_id=e.id GROUP BY e.id ORDER BY a.name,e.name";
     const { results = [] } = await env.DB.prepare(query).all();
     return json(results);
   }
