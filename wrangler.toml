@@ -11,3 +11,7 @@ database_id = "d73d45e9-e044-49ba-9da3-90023eb787c8"
 directory = "./public"
 binding = "ASSETS"
 run_worker_first = ["/api/*", "/auth/*", "/media/*", "/openapi.json", "/admin/*"]
+
+[[r2_buckets]]
+binding = "IMAGE_BUCKET"
+bucket_name = "movie-library-images"
