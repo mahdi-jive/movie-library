@@ -76,6 +76,74 @@ async function exportFilms(db, format) {
   return [columns.join(","), ...items.map(item => columns.map(key => csvCell(Array.isArray(item[key]) ? JSON.stringify(item[key]) : item[key])).join(","))].join("\r\n");
 }
 
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function zipStore(entries) {
+  const encoder = new TextEncoder(), localParts = [], centralParts = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = encoder.encode(entry.name), data = encoder.encode(entry.data), crc = crc32(data);
+    const local = new Uint8Array(30 + name.length + data.length), lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0, true);
+    lv.setUint16(8, 0, true); lv.setUint16(10, 0, true); lv.setUint16(12, 0, true);
+    lv.setUint32(14, crc, true); lv.setUint32(18, data.length, true); lv.setUint32(22, data.length, true);
+    lv.setUint16(26, name.length, true); lv.setUint16(28, 0, true);
+    local.set(name, 30); local.set(data, 30 + name.length); localParts.push(local);
+
+    const central = new Uint8Array(46 + name.length), cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0, true); cv.setUint16(10, 0, true); cv.setUint16(12, 0, true); cv.setUint16(14, 0, true);
+    cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
+    cv.setUint16(28, name.length, true); cv.setUint16(30, 0, true); cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true); cv.setUint16(36, 0, true); cv.setUint32(38, 0, true); cv.setUint32(42, offset, true);
+    central.set(name, 46); centralParts.push(central); offset += local.length;
+  }
+  const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+  const end = new Uint8Array(22), ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(4, 0, true); ev.setUint16(6, 0, true);
+  ev.setUint16(8, entries.length, true); ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true); ev.setUint32(16, offset, true); ev.setUint16(20, 0, true);
+  const all = [...localParts, ...centralParts, end], total = all.reduce((sum, part) => sum + part.length, 0);
+  const output = new Uint8Array(total); let cursor = 0;
+  for (const part of all) { output.set(part, cursor); cursor += part.length; }
+  return output;
+}
+
+function createXlsx(items) {
+  const columns = [
+    ["id","شناسه",true],["title_fa","عنوان فارسی"],["title_original","عنوان اصلی"],
+    ["release_year","سال انتشار",true],["imdb_rating","امتیاز IMDb",true],["director","کارگردان"],
+    ["country","کشور"],["runtime_minutes","مدت (دقیقه)",true],["dubbed_fa","وضعیت دوبله"],
+    ["synopsis","خلاصه داستان"],["imdb_url","IMDb"],["genres","ژانرها"],["actors","بازیگران"],
+    ["links","لینک‌ها"],["awards","جوایز"],["images","تصاویر"]
+  ];
+  const escapeXml = value => String(value ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
+  const cell = (value, ref, numeric=false) => {
+    if (numeric && value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value))) return '<c r="' + ref + '"><v>' + Number(value) + '</v></c>';
+    const text = Array.isArray(value) ? JSON.stringify(value) : String(value ?? "");
+    return '<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + escapeXml(text) + '</t></is></c>';
+  };
+  const columnName = number => { let name=""; while(number>0){const rem=(number-1)%26;name=String.fromCharCode(65+rem)+name;number=Math.floor((number-1)/26)} return name; };
+  const rows = [columns.map(x=>x[1]), ...items.map(item=>columns.map(x=>item[x[0]]))];
+  const sheetRows = rows.map((row,rowIndex)=>'<row r="' + (rowIndex+1) + '">' + row.map((value,colIndex)=>cell(value,columnName(colIndex+1)+(rowIndex+1),rowIndex>0&&!!columns[colIndex][2])).join("") + '</row>').join("");
+  const sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="18"/><sheetData>' + sheetRows + '</sheetData></worksheet>';
+  return zipStore([
+    {name:"[Content_Types].xml",data:'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'},
+    {name:"_rels/.rels",data:'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+    {name:"xl/workbook.xml",data:'<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Films" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+    {name:"xl/_rels/workbook.xml.rels",data:'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'},
+    {name:"xl/worksheets/sheet1.xml",data:sheet}
+  ]);
+}
+
 async function adminTools(request, env, url, user) {
   const path = url.pathname;
   const has = permission => !!user && user.permissions?.includes(permission);
@@ -110,9 +178,11 @@ async function adminTools(request, env, url, user) {
 
   if (path === "/api/admin/export" && request.method === "GET") {
     if (!has("films.create")) return json({ error: "دسترسی مدیریتی لازم است." }, 403);
-    const format = url.searchParams.get("format") === "csv" ? "csv" : "json";
+    const requestedFormat = url.searchParams.get("format");
+    const format = requestedFormat === "csv" ? "csv" : requestedFormat === "xlsx" ? "xlsx" : "json";
     const data = await exportFilms(env.DB, format);
     if (format === "csv") return new Response("\uFEFF" + data, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="movie-library.csv"', "cache-control": "no-store" } });
+    if (format === "xlsx") return new Response(createXlsx(data), { headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "content-disposition": 'attachment; filename="movie-library.xlsx"', "cache-control": "no-store" } });
     return new Response(JSON.stringify(data), { headers: { "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="movie-library.json"', "cache-control": "no-store" } });
   }
 
@@ -299,4 +369,4 @@ async function adminTools(request, env, url, user) {
   return null;
 }
 
-export { adminTools, validateImportFilm, exportFilms, asIds };
+export { adminTools, validateImportFilm, exportFilms, asIds, createXlsx };
