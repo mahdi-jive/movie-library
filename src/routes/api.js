@@ -108,6 +108,24 @@ async function api(request, env, url) {
   const user=await authenticatedUser(request,env);
   const adminResponse = await adminTools(request,env,url,user);
   if(adminResponse) return adminResponse;
+
+  if(url.pathname==="/api/recommendations/next" && request.method==="GET"){
+    if(!can(user,"recommendations.use"))return json({error:"برای دریافت پیشنهاد فیلم ابتدا وارد حساب کاربری شوید."},401);
+    const film=await env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE NOT EXISTS (SELECT 1 FROM user_film_recommendation_states s WHERE s.user_id=? AND s.film_id=f.id AND (s.state IN ('seen','never') OR (s.state='skipped' AND s.updated_at>=datetime('now','-30 days')))) ORDER BY RANDOM() LIMIT 1").bind(user.id).first();
+    if(!film)return json({film:null,message:"فعلاً فیلم تازه‌ای برای پیشنهاد باقی نمانده است."});
+    const [item]=await hydrateFilmList(env.DB,[film]);
+    return json({film:item});
+  }
+  const recommendationState=url.pathname.match(/^\\/api\\/recommendations\\/(\\d+)\\/state$/);
+  if(recommendationState && request.method==="POST"){
+    if(!can(user,"recommendations.use"))return json({error:"برای ثبت وضعیت پیشنهاد ابتدا وارد حساب کاربری شوید."},401);
+    const filmId=Number(recommendationState[1]),body=await request.json().catch(()=>null),state=body?.state;
+    if(!["seen","skipped","never"].includes(state))return json({error:"وضعیت انتخاب‌شده معتبر نیست."},400);
+    const film=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(filmId).first();
+    if(!film)return json({error:"فیلم پیدا نشد."},404);
+    await env.DB.prepare("INSERT INTO user_film_recommendation_states(user_id,film_id,state) VALUES(?,?,?) ON CONFLICT(user_id,film_id) DO UPDATE SET state=excluded.state,updated_at=CURRENT_TIMESTAMP").bind(user.id,filmId,state).run();
+    return json({ok:true,state});
+  }
   const filmFeedbackPath=url.pathname.match(/^\/api\/films\/(\d+)\/(rating|comments)$/);
   if(filmFeedbackPath && ["PUT","POST"].includes(request.method)){
     const filmId=Number(filmFeedbackPath[1]),kind=filmFeedbackPath[2];
