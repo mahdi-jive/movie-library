@@ -181,4 +181,37 @@ async function githubAuth(request, env, url) {
   return null;
 }
 
-export { hash, currentUser, authenticatedUser, can, cookieValue, randomToken, authFailure, checkLoginRateLimit, emailPasswordAuth, githubAuth };
+
+
+async function accountManagement(request, env) {
+  const fail=(message,status=400)=>json({error:message},status);
+  if(!["GET","POST"].includes(request.method)) return fail("روش درخواست پشتیبانی نمی‌شود.",405);
+  const user=await currentUser(request,env);
+  if(!user) return fail("برای مدیریت حساب ابتدا وارد شوید.",401);
+  if(!user.roles.includes("Admin")) return fail("این بخش فقط برای حساب مدیر فعال است.",403);
+  if(request.method==="GET") {
+    const credential=await env.DB.prepare("SELECT created_at,updated_at FROM user_credentials WHERE user_id=?").bind(user.id).first();
+    return json({user:{email:user.email,display_name:user.display_name,provider:user.auth_provider,roles:user.roles},hasPassword:!!credential,passwordUpdatedAt:credential?.updated_at||null});
+  }
+  if(request.headers.get("Origin")!==new URL(request.url).origin) return fail("درخواست نامعتبر است.",403);
+  const body=await request.json().catch(()=>null);
+  if(!body) return fail("اطلاعات ارسالی معتبر نیست.",400);
+  const password=typeof body.newPassword==="string"?body.newPassword:"";
+  const currentPassword=typeof body.currentPassword==="string"?body.currentPassword:"";
+  if(password.length<12 || password.length>256) return fail("رمز عبور باید حداقل ۱۲ و حداکثر ۲۵۶ نویسه باشد.",400);
+  const existing=await env.DB.prepare("SELECT password_hash,password_salt,iterations FROM user_credentials WHERE user_id=?").bind(user.id).first();
+  if(existing) {
+    if(!currentPassword) return fail("برای تغییر رمز، رمز فعلی را وارد کنید.",400);
+    const supplied=await derivePassword(currentPassword,bytesFromHex(existing.password_salt),Number(existing.iterations));
+    if(!constantTimeEqual(supplied,existing.password_hash)) return fail("رمز فعلی صحیح نیست.",401);
+  }
+  const credential=await createPasswordCredential(password);
+  await env.DB.prepare("INSERT INTO user_credentials(user_id,password_hash,password_salt,iterations,created_at,updated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET password_hash=excluded.password_hash,password_salt=excluded.password_salt,iterations=excluded.iterations,updated_at=CURRENT_TIMESTAMP")
+    .bind(user.id,credential.hash,credential.salt,credential.iterations).run();
+  const sessionToken=cookieValue(request,"ml_session");
+  await env.DB.prepare("DELETE FROM sessions WHERE user_id=? AND id<>?").bind(user.id,await hash(sessionToken)).run();
+  await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind(existing?"account_password_changed":"account_password_created").run();
+  return json({ok:true,message:existing?"رمز عبور با موفقیت تغییر کرد.":"رمز عبور با موفقیت تعیین شد."});
+}
+
+export { hash, currentUser, authenticatedUser, can, cookieValue, randomToken, authFailure, checkLoginRateLimit, emailPasswordAuth, githubAuth, accountManagement };
