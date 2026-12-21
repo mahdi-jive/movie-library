@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asIds, validateImportFilm } from "../src/routes/admin-tools.js";
+import { asIds, validateImportFilm, createXlsx } from "../src/routes/admin-tools.js";
 
 const film = {
   title_fa: "فیلم آزمایشی",
@@ -60,4 +60,14 @@ test("unknown admin endpoints fall through without claiming success", async () =
   const request = new Request("https://movie-library.test/api/admin/not-implemented");
   const response = await adminTools(request, {}, new URL(request.url), { id: 1, permissions: ["films.create"] });
   assert.equal(response, null);
+});
+
+test("XLSX export creates a valid ZIP-based workbook package", () => {
+  const bytes = createXlsx([{ id: 7, title_fa: "فیلم", title_original: "Sample", release_year: 2020, imdb_rating: 8.25, genres: ["Drama"] }]);
+  assert.equal(bytes[0], 0x50);
+  assert.equal(bytes[1], 0x4b);
+  const packageText = new TextDecoder().decode(bytes);
+  assert.match(packageText, /xl\/workbook\.xml/);
+  assert.match(packageText, /xl\/worksheets\/sheet1\.xml/);
+  assert.match(packageText, /Sample/);
 });
