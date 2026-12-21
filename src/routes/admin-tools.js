@@ -112,7 +112,7 @@ async function adminTools(request, env, url, user) {
     if (!has("films.create")) return json({ error: "دسترسی مدیریتی لازم است." }, 403);
     const format = url.searchParams.get("format") === "csv" ? "csv" : "json";
     const data = await exportFilms(env.DB, format);
-    if (format === "csv") return new Response("\\uFEFF" + data, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="movie-library.csv"', "cache-control": "no-store" } });
+    if (format === "csv") return new Response("\uFEFF" + data, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="movie-library.csv"', "cache-control": "no-store" } });
     return new Response(JSON.stringify(data), { headers: { "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="movie-library.json"', "cache-control": "no-store" } });
   }
 
