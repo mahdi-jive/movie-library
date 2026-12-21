@@ -56,7 +56,7 @@ async function replaceFilmAwards(db,filmId,items){
     await db.prepare("INSERT OR IGNORE INTO film_awards(film_id,award_category_id,award_year) VALUES(?,?,?)").bind(filmId,categoryId,item.year).run();
   }
 }
-function validImdbRating(value){const raw=String(value??"").trim(),n=Number(raw);return /^(?:[1-9](?:\.[0-9])?|10(?:\.0)?)$/.test(raw)&&Number.isFinite(n)&&n>=1&&n<=10&&Math.abs(n*10-Math.round(n*10))<0.000001;}
+function validImdbRating(value){const raw=String(value??"").trim(),n=Number(raw);return /^(?:[1-9]\.[0-9]|10\.0)$/.test(raw)&&Number.isFinite(n)&&n>=1&&n<=10&&Math.abs(n*10-Math.round(n*10))<0.000001;}
 function validReleaseYear(value){const raw=String(value??"").trim(),year=Number(raw);return /^\d{4}$/.test(raw)&&year>=1895&&year<=new Date().getUTCFullYear();}
 function validText(value,max,required=false){return typeof value==="string"&&value.length<=max&&(!required||!!value.trim())&&!/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(value);}
 function validYearValue(value,min=1800){const raw=String(value??"").trim(),year=Number(raw);return /^\d{4}$/.test(raw)&&year>=min&&year<=new Date().getUTCFullYear();}
