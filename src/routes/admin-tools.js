@@ -237,7 +237,7 @@ async function adminTools(request, env, url, user) {
     return json(results);
   }
 
-  const entityPath = path.match(/^\/api\/admin\/entities\/(genres|actors|directors|awards)\/(\d+)$/);
+  const entityPath = path.match(/^\/api\/admin\/entities\/(genres|actors|directors|awards|award_categories)\/(\d+)$/);
   if (entityPath && ["PATCH","DELETE"].includes(request.method)) {
     if (!has("films.update")) return json({ error: "مجوز مدیریت اطلاعات پایه را ندارید." }, 403);
     const [, type, rawId] = entityPath, config = entityTables[type], id = Number(rawId);
