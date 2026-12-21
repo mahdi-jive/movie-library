@@ -1,4 +1,5 @@
 import { OPENAPI } from "../openapi.js";
+import { adminTools } from "./admin-tools.js";
 import { json, norm } from "../lib/http.js";
 import { resolveNamedId, normalizeLinks, replaceFilmLinks, normalizeAwards, resolveAwardCategory, replaceFilmAwards, validImdbRating, validReleaseYear, validText, validYearValue, validateFilmFields, uniqueNames } from "../domain/film.js";
 import { hash, currentUser, authenticatedUser, can, cookieValue, randomToken, authFailure } from "../services/auth.js";
@@ -105,6 +106,8 @@ async function api(request, env, url) {
   }
   const sessionUser=await currentUser(request,env);
   const user=await authenticatedUser(request,env);
+  const adminResponse = await adminTools(request,env,url,user);
+  if(adminResponse) return adminResponse;
   const filmFeedbackPath=url.pathname.match(/^\/api\/films\/(\d+)\/(rating|comments)$/);
   if(filmFeedbackPath && ["PUT","POST"].includes(request.method)){
     const filmId=Number(filmFeedbackPath[1]),kind=filmFeedbackPath[2];
