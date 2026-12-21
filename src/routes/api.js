@@ -211,7 +211,7 @@ async function api(request, env, url) {
     try{await replaceFilmLinks(env.DB,filmId,links);await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(filmId,"links_updated:by:"+user.id).run();return json({ok:true,count:links.length});}
     catch{return json({error:"ذخیره لینک‌ها انجام نشد."},400);}
   }
-  const imageSourcePath=url.pathname.match(/^\\/api\\/films\\/(\\d+)\\/images\\/source$/);
+  const imageSourcePath=url.pathname.match(/^\/api\/films\/(\d+)\/images\/source$/);
   if(imageSourcePath && request.method==="POST"){
     if(!can(user,"films.create")&&!can(user,"films.update"))return json({error:"مجوز دریافت تصویر را ندارید."},403);
     const filmId=Number(imageSourcePath[1]);
