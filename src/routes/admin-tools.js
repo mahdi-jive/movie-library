@@ -369,4 +369,4 @@ async function adminTools(request, env, url, user) {
   return null;
 }
 
-export { adminTools, validateImportFilm, exportFilms, asIds };
+export { adminTools, validateImportFilm, exportFilms, asIds, createXlsx };
