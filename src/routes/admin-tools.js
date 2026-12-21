@@ -211,17 +211,23 @@ async function adminTools(request, env, url, user) {
     const rows = await env.DB.prepare("SELECT id FROM films WHERE id IN (" + marks + ")").bind(...ids).all();
     const found = rows.results.map(x => x.id);
     if (!found.length) return json({ deleted: 0, missing: ids });
-    if (env.IMAGES) {
-      const keys = await env.DB.prepare("SELECT object_key FROM film_images WHERE film_id IN (" + found.map(() => "?").join(",") + ")").bind(...found).all();
-      for (const image of keys.results) await env.IMAGES.delete(image.object_key);
-    }
+    const imageKeys = env.IMAGES
+      ? await env.DB.prepare("SELECT object_key FROM film_images WHERE film_id IN (" + found.map(() => "?").join(",") + ")").bind(...found).all()
+      : { results: [] };
     const statements = [];
     for (const id of found) {
       statements.push(env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(id, "bulk_delete:by:" + user.id));
       statements.push(env.DB.prepare("DELETE FROM films WHERE id=?").bind(id));
     }
     await env.DB.batch(statements);
-    return json({ deleted: found.length, missing: ids.filter(id => !found.includes(id)) });
+    let imageCleanupFailures = 0;
+    if (env.IMAGES) {
+      for (const image of imageKeys.results) {
+        try { await env.IMAGES.delete(image.object_key); }
+        catch { imageCleanupFailures++; }
+      }
+    }
+    return json({ deleted: found.length, missing: ids.filter(id => !found.includes(id)), imageCleanupFailures });
   }
 
   if (path === "/api/admin/entities" && request.method === "GET") {
