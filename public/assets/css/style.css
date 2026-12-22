@@ -212,3 +212,16 @@
 
 /* Personal watchlist library */
 .my-watchlist{margin:18px 0}.watchlist-filters{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}.watchlist-card-status{display:grid;gap:5px;margin:10px 0;color:var(--muted);font-size:12px}.watchlist-card-status .field{width:100%;min-width:0}
+
+/* Consistent button iconography */
+.btn-icon{display:inline-grid;place-items:center;min-width:1.15em;font-size:1.12em;line-height:1;font-weight:800;flex:0 0 auto}
+.button-label{display:inline}
+.btn,.pagebtn,.smallbtn,.navitem,.nav-subitem{transition:background-color .16s ease,color .16s ease,border-color .16s ease,transform .16s ease}
+.btn:active,.pagebtn:active{transform:translateY(1px)}
+.icon-only-action{width:36px;height:36px;min-width:36px;padding:0!important;gap:0!important;justify-content:center}
+.icon-only-action .button-label{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.rowactions .icon-only-action,.image-actions .icon-only-action{border:1px solid var(--line);background:#f8f9fd;color:#46536d;border-radius:9px}
+.rowactions .icon-only-action:hover,.image-actions .icon-only-action:hover{background:var(--soft);color:var(--brand)}
+.tag-chip .icon-only-action{width:22px;height:22px;min-width:22px}
+.close.icon-only-action,.sidebar-icon-btn.icon-only-action{width:34px;height:34px;min-width:34px}
+@media(max-width:560px){.icon-only-action{width:34px;height:34px;min-width:34px}.rowactions{flex-direction:row;flex-wrap:wrap}.rowactions .icon-only-action{flex:0 0 34px}}
