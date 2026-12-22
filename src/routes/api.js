@@ -110,6 +110,35 @@ async function api(request, env, url) {
   const adminResponse = await adminTools(request,env,url,user);
   if(adminResponse) return adminResponse;
 
+  if(url.pathname==="/api/v1/discovery/moods" && request.method==="GET"){
+    const mood=url.searchParams.get("mood")||"mind";
+    const moods={
+      adrenaline:{label:"هیجان و آدرنالین",patterns:["action","thriller","crime","adventure","اکشن","هیجان","جنایی","ماجراجویی"]},
+      mystery:{label:"رازآلود و معمایی",patterns:["mystery","thriller","crime","معمایی","رازآلود","جنایی","دلهره"]},
+      mind:{label:"ذهنی و پیچیده",patterns:["science fiction","sci-fi","mystery","drama","علمی تخیلی","علمی‌تخیلی","معمایی","درام"]},
+      dark:{label:"تاریک و دلهره‌آور",patterns:["horror","thriller","crime","ترسناک","دلهره","جنایی","وحشت"]},
+      inspiring:{label:"الهام‌بخش",patterns:["biography","sport","drama","history","زندگی نامه","زندگی‌نامه","ورزشی","درام","تاریخی"]},
+      adventure:{label:"ماجراجویی و خیال",patterns:["adventure","fantasy","action","ماجراجویی","فانتزی","اکشن"]}
+    };
+    const selected=moods[mood];
+    if(!selected)return json({error:"حال‌وهوای انتخاب‌شده معتبر نیست."},400);
+    const patterns=selected.patterns.map(value=>"%"+value.toLowerCase()+"%");
+    const placeholders=patterns.map(()=> "LOWER(g.name) LIKE ?").join(" OR ");
+    const rows=await env.DB.prepare(`
+      SELECT f.*,d.name AS director,
+        (SELECT COUNT(*) FROM film_genres ranked_fg JOIN genres ranked_g ON ranked_g.id=ranked_fg.genre_id
+          WHERE ranked_fg.film_id=f.id AND (${placeholders})) AS mood_match_count
+      FROM films f
+      LEFT JOIN directors d ON d.id=f.director_id
+      WHERE EXISTS(
+        SELECT 1 FROM film_genres fg JOIN genres g ON g.id=fg.genre_id
+        WHERE fg.film_id=f.id AND (${placeholders})
+      )
+      ORDER BY mood_match_count DESC,f.imdb_rating DESC,f.release_year DESC,f.id DESC
+      LIMIT 12
+    `).bind(...patterns,...patterns).all();
+    return json({mood,label:selected.label,items:await hydrateFilmList(env.DB,rows.results||[])});
+  }
   const similarFilmPath=url.pathname.match(/^\/api\/v1\/films\/(\d+)\/similar$/);
   if(similarFilmPath && request.method==="GET"){
     const filmId=Number(similarFilmPath[1]);
