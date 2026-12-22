@@ -123,16 +123,17 @@ async function api(request, env, url) {
     const selected=moods[mood];
     if(!selected)return json({error:"حال‌وهوای انتخاب‌شده معتبر نیست."},400);
     const patterns=selected.patterns.map(value=>"%"+value.toLowerCase()+"%");
-    const placeholders=patterns.map(()=> "LOWER(g.name) LIKE ?").join(" OR ");
+    const rankedPlaceholders=patterns.map(()=> "LOWER(ranked_g.name) LIKE ?").join(" OR ");
+    const matchPlaceholders=patterns.map(()=> "LOWER(g.name) LIKE ?").join(" OR ");
     const rows=await env.DB.prepare(`
       SELECT f.*,d.name AS director,
         (SELECT COUNT(*) FROM film_genres ranked_fg JOIN genres ranked_g ON ranked_g.id=ranked_fg.genre_id
-          WHERE ranked_fg.film_id=f.id AND (${placeholders})) AS mood_match_count
+          WHERE ranked_fg.film_id=f.id AND (${rankedPlaceholders})) AS mood_match_count
       FROM films f
       LEFT JOIN directors d ON d.id=f.director_id
       WHERE EXISTS(
         SELECT 1 FROM film_genres fg JOIN genres g ON g.id=fg.genre_id
-        WHERE fg.film_id=f.id AND (${placeholders})
+        WHERE fg.film_id=f.id AND (${matchPlaceholders})
       )
       ORDER BY mood_match_count DESC,f.imdb_rating DESC,f.release_year DESC,f.id DESC
       LIMIT 12
