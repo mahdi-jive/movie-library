@@ -248,7 +248,26 @@ async function loadStats(){const r=await fetch('/api/films?admin=1&page=1&pageSi
 
 let pendingImportNew=[],importController=null,importCancelRequested=false;
 async function adminJson(url,options={}){const r=await fetch(url,{credentials:'same-origin',...options}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'عملیات ناموفق بود (HTTP '+r.status+')');return d}
-async function loadAdminTools(){await Promise.all([loadQuality(),loadEntities()]);updateSelectedCount()}
+async function loadAdminTools(){await Promise.all([loadQuality(),loadEntities(),loadSiteSettings()]);updateSelectedCount()}
+async function loadSiteSettings(){
+ const host=$('#site-settings-list'),status=$('#site-settings-status');
+ host.textContent='در حال دریافت تنظیمات...';status.textContent='';
+ try{
+  const data=await adminJson('/api/admin/settings');
+  const sourceLabel={cloudflare:'پیش‌فرض Cloudflare (منتقل‌شده به دیتابیس)',database:'تنظیم‌شده در دیتابیس',none:'تنظیم نشده'};
+  host.innerHTML=data.settings.map(item=>'<div class="tool-setting tool-wide"><label>'+esc(item.label)+'<input class="field" type="'+(item.secret?'password':'text')+'" autocomplete="off" data-setting-key="'+esc(item.key)+'" maxlength="4096" placeholder="'+(item.configured?'برای تغییر، مقدار جدید را وارد کنید':'مقدار اختیاری؛ در صورت نیاز وارد کنید')+'"></label><small class="section-help">وضعیت: '+(item.configured?'تنظیم شده':'خالی')+' · منبع: '+sourceLabel[item.source]+'</small><label class="section-help"><input type="checkbox" data-reset-key="'+esc(item.key)+'"> حذف مقدار دیتابیس و بازگشت به پیش‌فرض Cloudflare</label></div>').join('');
+ }catch(e){host.textContent=e.message}
+}
+$('#reload-site-settings').onclick=loadSiteSettings;
+$('#save-site-settings').onclick=async()=>{
+ const button=$('#save-site-settings'),status=$('#site-settings-status'),values={},resetKeys=[];
+ document.querySelectorAll('[data-reset-key]:checked').forEach(input=>resetKeys.push(input.dataset.resetKey));
+ document.querySelectorAll('[data-setting-key]').forEach(input=>{if(input.value.trim()&&!resetKeys.includes(input.dataset.settingKey))values[input.dataset.settingKey]=input.value.trim()});
+ button.disabled=true;status.textContent='در حال ذخیره تنظیمات...';
+ try{await adminJson('/api/admin/settings',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({values,resetKeys})});status.textContent='تنظیمات ذخیره شد.';await loadSiteSettings()}
+ catch(e){status.textContent=e.message}
+ finally{button.disabled=false}
+};
 async function loadQuality(){const host=$('#quality-summary');host.textContent='در حال بررسی...';try{const d=await adminJson('/api/admin/quality');host.innerHTML='<div class="quality-grid"><div><b>'+fa(d.total)+'</b><small>کل فیلم‌ها</small></div>'+Object.entries({director:'بدون کارگردان',genre:'بدون ژانر',actor:'بدون بازیگر',image:'بدون تصویر',synopsis:'بدون خلاصه داستان',country:'بدون کشور'}).map(([k,label])=>'<div><b>'+fa(d.missing[k])+'</b><small>'+label+'</small></div>').join('')+'</div>';$('#quality-duplicates').innerHTML='<h4>عنوان‌های مشکوک به تکرار</h4>'+(d.duplicateTitles.length?d.duplicateTitles.map(x=>'<div class="tool-row">'+esc(x.title)+' · '+fa(x.release_year)+' · '+esc(x.ids)+'</div>').join(''):'<p class="section-help">تکرار مشکوکی پیدا نشد.</p>');$('#quality-errors').innerHTML='<h4>خطاهای اخیر سیستم</h4>'+(d.recentErrors.length?d.recentErrors.map(x=>'<div class="tool-row">'+esc(x.occurred_at)+' · '+esc(x.action)+'</div>').join(''):'<p class="section-help">خطای ثبت‌شده‌ای وجود ندارد.</p>')}catch(e){host.textContent=e.message}}
 $('#refresh-quality').onclick=loadQuality;
 function parseImportCsv(text){const rows=[];let row=[],field='',quoted=false;const source=String(text||'').replace(/^\uFEFF/,'');for(let i=0;i<source.length;i++){const ch=source[i];if(quoted){if(ch==='"'&&source[i+1]==='"'){field+='"';i++}else if(ch==='"')quoted=false;else field+=ch}else if(ch==='"'&&field==='')quoted=true;else if(ch===','){row.push(field);field=''}else if(ch==='\n'){row.push(field);rows.push(row);row=[];field=''}else if(ch!=='\r')field+=ch}if(field!==''||row.length){row.push(field);rows.push(row)}const headers=(rows.shift()||[]).map(x=>x.trim());return rows.filter(r=>r.some(x=>x.trim()!=='')).map(r=>{const item={};headers.forEach((key,i)=>{const value=r[i]??'';if(['genres','actors','links','awards'].includes(key)){try{item[key]=value?JSON.parse(value):[]}catch{item[key]=value.split('|').map(x=>x.trim()).filter(Boolean)}}else if(['release_year','imdb_rating','runtime_minutes'].includes(key)){item[key]=value===''?null:Number(value)}else if(!['id','director_id','is_animation','created_at','updated_at'].includes(key))item[key]=value===''?null:value});return item})}

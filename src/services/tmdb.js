@@ -1,14 +1,12 @@
+import { getSetting } from "./settings.js";
+
 const API_BASE = "https://api.themoviedb.org/3";
 const CACHE_TTL_SECONDS = 300;
 
 async function credentials(env) {
-  let savedToken = "";
-  try {
-    const row = await env.DB.prepare("SELECT value FROM app_settings WHERE key='tmdb_access_token'").first();
-    savedToken = String(row?.value || "").trim();
-  } catch {}
+  const accessToken = String(await getSetting(env, "TMDB_API_READ_ACCESS_TOKEN") || env.TMDB_ACCESS_TOKEN || "").trim();
   return {
-    accessToken: savedToken || String(env.TMDB_ACCESS_TOKEN || "").trim(),
+    accessToken,
     apiKey: String(env.TMDB_API_KEY || "").trim()
   };
 }

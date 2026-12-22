@@ -1,4 +1,5 @@
 import { json, norm } from "../lib/http.js";
+import { getSetting, getSettings, saveSettings } from "../services/settings.js";
 import { tmdbRequest } from "../services/tmdb.js";
 import {
   validText, validateFilmFields, uniqueNames, normalizeLinks, normalizeAwards
@@ -150,11 +151,33 @@ async function adminTools(request, env, url, user) {
   const has = permission => !!user && user.permissions?.includes(permission);
   if (!path.startsWith("/api/admin/")) return null;
 
+  if (path === "/api/admin/settings" && request.method === "GET") {
+    if (!has("users.roles.manage")) return json({ error: "مجوز مدیریت تنظیمات را ندارید." }, 403);
+    try {
+      return json({ settings: await getSettings(env) }, 200, { "cache-control": "no-store" });
+    } catch (error) {
+      return json({ error: error.message || "دریافت تنظیمات ناموفق بود." }, 503);
+    }
+  }
+
+  if (path === "/api/admin/settings" && request.method === "PUT") {
+    if (!has("users.roles.manage")) return json({ error: "مجوز مدیریت تنظیمات را ندارید." }, 403);
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "ساختار تنظیمات معتبر نیست." }, 400);
+    try {
+      const settings = await saveSettings(env, body.values || {}, Array.isArray(body.resetKeys) ? body.resetKeys : []);
+      await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("app_settings_updated:by:" + user.id).run();
+      return json({ ok: true, settings }, 200, { "cache-control": "no-store" });
+    } catch (error) {
+      return json({ error: error.message || "ذخیره تنظیمات ناموفق بود." }, 400);
+    }
+  }
+
   if (path.startsWith("/api/admin/tmdb/")) {
     if (!has("films.create") && !has("films.update")) return json({ error: "دسترسی مدیریتی لازم است." }, 403);
     if (path === "/api/admin/tmdb/status" && request.method === "GET") {
-      const saved = await env.DB.prepare("SELECT value FROM app_settings WHERE key='tmdb_access_token'").first();
-      return json({ configured: !!String(saved?.value || env.TMDB_ACCESS_TOKEN || env.TMDB_API_KEY || "").trim() });
+      const saved = await getSetting(env, "TMDB_API_READ_ACCESS_TOKEN");
+      return json({ configured: !!String(saved || env.TMDB_API_KEY || "").trim() }, 200, { "cache-control": "no-store" });
     }
     if (path === "/api/admin/tmdb/settings" && request.method === "POST") {
       if (!has("films.update")) return json({ error: "مجوز تغییر تنظیمات را ندارید." }, 403);
@@ -162,12 +185,14 @@ async function adminTools(request, env, url, user) {
       const token = typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
       if (token.length > 4096) return json({ error: "توکن واردشده معتبر نیست." }, 400);
       if (token && !/^[A-Za-z0-9._-]{40,4096}$/.test(token)) return json({ error: "ساختار توکن TMDB معتبر نیست." }, 400);
-      if (token) {
-        await env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('tmdb_access_token',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(token).run();
-      } else {
-        await env.DB.prepare("DELETE FROM app_settings WHERE key='tmdb_access_token'").run();
+      try {
+        const settings = token
+          ? await saveSettings(env, { TMDB_API_READ_ACCESS_TOKEN: token })
+          : await saveSettings(env, {}, ["TMDB_API_READ_ACCESS_TOKEN"]);
+        return json({ ok: true, configured: !!(token || env.TMDB_API_READ_ACCESS_TOKEN), settings }, 200, { "cache-control": "no-store" });
+      } catch (error) {
+        return json({ error: error.message || "ذخیره توکن TMDB ناموفق بود." }, 400);
       }
-      return json({ ok: true, configured: !!token });
     }
     if (path === "/api/admin/tmdb/search" && request.method === "GET") {
       const query = (url.searchParams.get("query") || "").trim().slice(0, 120);
