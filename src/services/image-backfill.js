@@ -51,7 +51,7 @@ async function processFilm(env, film) {
     page: 1
   });
   if (!search.ok) {
-    if (search.status === 429 || search.status === 503) return "deferred";
+    if ([429, 502, 503].includes(search.status)) return "deferred";
     await setQueueStatus(db, film.id, "failed", search.error);
     return "failed";
   }
@@ -67,7 +67,7 @@ async function processFilm(env, film) {
     downloadImage(match.poster_path, "w500"),
     downloadImage(match.backdrop_path, "w780")
   ]);
-  if (externalIds.status === 429) return "deferred";
+  if ([429, 502, 503].includes(externalIds.status)) return "deferred";
 
   const imdbId = externalIds.ok && /^tt\d+$/.test(externalIds.data?.imdb_id || "")
     ? externalIds.data.imdb_id
@@ -88,11 +88,15 @@ async function processFilm(env, film) {
   };
   addImage("poster", poster, true, 0);
   addImage("backdrop", backdrop, !poster, 1);
-  statements.push(db.prepare("UPDATE film_image_backfill SET status='done',attempts=attempts+1,last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE film_id=?").bind(film.id));
+  const imageExpected = Boolean(match.poster_path || match.backdrop_path);
+  const imageFailed = Boolean((match.poster_path && !poster) || (match.backdrop_path && !backdrop));
+  const nextStatus = !imageExpected ? "failed" : imageFailed ? (film.attempts < 2 ? "pending" : "failed") : "done";
+  const queueError = !imageExpected ? "رکورد TMDB تصویر پوستر یا بک‌دراپ ندارد." : imageFailed ? "دریافت یک یا چند تصویر از TMDB ناموفق بود." : null;
+  statements.push(db.prepare("UPDATE film_image_backfill SET status=?,attempts=attempts+1,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE film_id=?").bind(nextStatus, queueError, film.id));
 
   try {
     await db.batch(statements);
-    return "done";
+    return nextStatus === "pending" ? "deferred" : nextStatus;
   } catch (error) {
     await setQueueStatus(db, film.id, "failed", error?.message || "ذخیره اطلاعات یا تصویر ناموفق بود.");
     return "failed";
@@ -102,7 +106,7 @@ async function processFilm(env, film) {
 export async function runFilmImageBackfill(env) {
   if (!env?.DB) return { processed: 0, reason: "database_unavailable" };
   const { results = [] } = await env.DB.prepare(
-    "SELECT f.id,f.title_original,f.release_year FROM film_image_backfill q JOIN films f ON f.id=q.film_id WHERE q.status='pending' ORDER BY f.release_year,f.id LIMIT ?"
+    "SELECT f.id,f.title_original,f.release_year,q.attempts FROM film_image_backfill q JOIN films f ON f.id=q.film_id WHERE q.status='pending' ORDER BY f.release_year,f.id LIMIT ?"
   ).bind(BATCH_SIZE).all();
   if (!results.length) return { processed: 0, remaining: 0 };
 
