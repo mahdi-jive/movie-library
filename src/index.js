@@ -3,6 +3,7 @@ import { githubAuth, emailPasswordAuth, emailPasswordRegister, authenticatedUser
 import { json } from "./lib/http.js";
 import { OPENAPI } from "./openapi.js";
 import { mcpHandler, integrationTokensHandler } from "./routes/mcp.js";
+import { runFilmImageBackfill } from "./services/image-backfill.js";
 
 async function serveAssets(request, env, url) {
   const response = await env.ASSETS.fetch(request);
@@ -29,7 +30,8 @@ async function serveAssets(request, env, url) {
 
   if (url.pathname === "/assets/js/app.js" && !content.includes("email-login-form")) {
     const anchor = "$('#login-open').onclick=()=>login.showModal();";
-    const handler = `$('#email-login-form').onsubmit=async e=>{e.preventDefault();const form=e.currentTarget,button=$('#email-login-submit'),error=$('#login-error');button.disabled=true;error.textContent='در حال ورود...';try{const data=Object.fromEntries(new FormData(form));const r=await fetch('/auth/email',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});const result=await r.json().catch(()=>({}));if(!r.ok)throw new Error(result.error||'ورود ناموفق بود.');form.reset();login.close();await refreshMe();if(me?.authenticated&&me.permissions?.includes('films.create')){setView(true);adminPage=1;writeAdminUrl(true);await loadAdmin()}else{setView(false);await loadPublic()}}catch(err){error.textContent=err.message}finally{button.disabled=false}};\n`;
+    const handler = `$('#email-login-form').onsubmit=async e=>{e.preventDefault();const form=e.currentTarget,button=$('#email-login-submit'),error=$('#login-error');button.disabled=true;error.textContent='در حال ورود...';try{const data=Object.fromEntries(new FormData(form));const r=await fetch('/auth/email',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});const result=await r.json().catch(()=>({}));if(!r.ok)throw new Error(result.error||'ورود ناموفق بود.');form.reset();login.close();await refreshMe();if(me?.authenticated&&me.permissions?.includes('films.create')){setView(true);adminPage=1;writeAdminUrl(true);await loadAdmin()}else{setView(false);await loadPublic()}}catch(err){error.textContent=err.message}finally{button.disabled=false}};
+`;
     if (content.includes(anchor)) content = content.replace(anchor, handler + anchor);
   }
 
@@ -39,6 +41,9 @@ async function serveAssets(request, env, url) {
 }
 
 export default {
+  async scheduled(_controller, env, ctx) {
+    ctx.waitUntil(runFilmImageBackfill(env));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/admin/api-token" && request.method === "GET") {

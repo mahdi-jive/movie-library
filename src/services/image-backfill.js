@@ -1,0 +1,123 @@
+import { tmdbRequest } from "./tmdb.js";
+
+const BATCH_SIZE = 8;
+const MAX_IMAGE_BYTES = 1_800_000;
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+function normalizeTitle(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+export function matchTmdbMovie(film, results = []) {
+  const title = normalizeTitle(film.title_original);
+  const candidates = results.filter(movie => {
+    const year = String(movie.release_date || "").slice(0, 4);
+    return year === String(film.release_year) &&
+      (normalizeTitle(movie.original_title) === title || normalizeTitle(movie.title) === title);
+  });
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+async function downloadImage(path, width) {
+  if (typeof path !== "string" || !/^\/[A-Za-z0-9_./-]+$/.test(path) || path.includes("..")) return null;
+  try {
+    const response = await fetch("https://image.tmdb.org/t/p/" + width + path, {
+      headers: { accept: "image/jpeg,image/png,image/webp" },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) return null;
+    const mimeType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    if (!ALLOWED_IMAGE_TYPES.has(mimeType)) return null;
+    const data = new Uint8Array(await response.arrayBuffer());
+    if (!data.length || data.length > MAX_IMAGE_BYTES) return null;
+    return { data, mimeType };
+  } catch {
+    return null;
+  }
+}
+
+async function setQueueStatus(db, filmId, status, error = null) {
+  await db.prepare("UPDATE film_image_backfill SET status=?,attempts=attempts+1,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE film_id=?")
+    .bind(status, error ? String(error).slice(0, 300) : null, filmId).run();
+}
+
+async function processFilm(env, film) {
+  const db = env.DB;
+  const search = await tmdbRequest(env, "/search/movie", {
+    query: film.title_original,
+    year: film.release_year,
+    language: "en-US",
+    include_adult: "false",
+    page: 1
+  });
+  if (!search.ok) {
+    if ([429, 502, 503].includes(search.status)) return "deferred";
+    await setQueueStatus(db, film.id, "failed", search.error);
+    return "failed";
+  }
+
+  const match = matchTmdbMovie(film, search.data.results || []);
+  if (!match) {
+    await setQueueStatus(db, film.id, "not_found", "تطبیق یکتای عنوان اصلی و سال در TMDB پیدا نشد.");
+    return "not_found";
+  }
+
+  const [externalIds, poster, backdrop] = await Promise.all([
+    tmdbRequest(env, "/movie/" + match.id + "/external_ids"),
+    downloadImage(match.poster_path, "w500"),
+    downloadImage(match.backdrop_path, "w780")
+  ]);
+  if ([429, 502, 503].includes(externalIds.status)) return "deferred";
+
+  const imdbId = externalIds.ok && /^tt\d+$/.test(externalIds.data?.imdb_id || "")
+    ? externalIds.data.imdb_id
+    : null;
+  const statements = [
+    db.prepare("UPDATE films SET tmdb_id=?,tmdb_vote_average=?,tmdb_vote_count=?,imdb_url=CASE WHEN COALESCE(imdb_url,'')='' AND ? IS NOT NULL THEN ? ELSE imdb_url END,updated_at=CURRENT_TIMESTAMP WHERE id=? AND (tmdb_id IS NULL OR tmdb_id=?)")
+      .bind(match.id, Number.isFinite(match.vote_average) ? match.vote_average : null, Number.isSafeInteger(match.vote_count) ? match.vote_count : null, imdbId, imdbId ? "https://www.imdb.com/title/" + imdbId + "/" : null, film.id, match.id)
+  ];
+
+  const addImage = (kind, image, primary, sortOrder) => {
+    if (!image) return;
+    const objectKey = "tmdb-film-" + film.id + "-" + kind;
+    statements.push(
+      db.prepare("INSERT OR IGNORE INTO film_images(film_id,object_key,mime_type,size_bytes,alt_text,is_primary,sort_order) VALUES(?,?,?,?,?,?,?)")
+        .bind(film.id, objectKey, image.mimeType, image.data.byteLength, film.title_original + (kind === "poster" ? " poster" : " backdrop"), primary ? 1 : 0, sortOrder),
+      db.prepare("INSERT OR IGNORE INTO film_image_blobs(object_key,data) VALUES(?,?)").bind(objectKey, image.data)
+    );
+  };
+  addImage("poster", poster, true, 0);
+  addImage("backdrop", backdrop, !poster, 1);
+  const imageExpected = Boolean(match.poster_path || match.backdrop_path);
+  const imageFailed = Boolean((match.poster_path && !poster) || (match.backdrop_path && !backdrop));
+  const nextStatus = !imageExpected ? "failed" : imageFailed ? (film.attempts < 2 ? "pending" : "failed") : "done";
+  const queueError = !imageExpected ? "رکورد TMDB تصویر پوستر یا بک‌دراپ ندارد." : imageFailed ? "دریافت یک یا چند تصویر از TMDB ناموفق بود." : null;
+  statements.push(db.prepare("UPDATE film_image_backfill SET status=?,attempts=attempts+1,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE film_id=?").bind(nextStatus, queueError, film.id));
+
+  try {
+    await db.batch(statements);
+    return nextStatus === "pending" ? "deferred" : nextStatus;
+  } catch (error) {
+    await setQueueStatus(db, film.id, "failed", error?.message || "ذخیره اطلاعات یا تصویر ناموفق بود.");
+    return "failed";
+  }
+}
+
+export async function runFilmImageBackfill(env) {
+  if (!env?.DB) return { processed: 0, reason: "database_unavailable" };
+  const { results = [] } = await env.DB.prepare(
+    "SELECT f.id,f.title_original,f.release_year,q.attempts FROM film_image_backfill q JOIN films f ON f.id=q.film_id WHERE q.status='pending' ORDER BY f.release_year,f.id LIMIT ?"
+  ).bind(BATCH_SIZE).all();
+  if (!results.length) return { processed: 0, remaining: 0 };
+
+  const outcomes = await Promise.all(results.map(film => processFilm(env, film)));
+  const remaining = await env.DB.prepare("SELECT COUNT(*) AS count FROM film_image_backfill WHERE status='pending'").first();
+  return {
+    processed: outcomes.filter(x => x !== "deferred").length,
+    completed: outcomes.filter(x => x === "done").length,
+    not_found: outcomes.filter(x => x === "not_found").length,
+    failed: outcomes.filter(x => x === "failed").length,
+    deferred: outcomes.filter(x => x === "deferred").length,
+    remaining: Number(remaining?.count || 0)
+  };
+}
