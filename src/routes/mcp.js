@@ -114,31 +114,36 @@ async function mcpHandler(request,env) {
 }
 
 async function integrationTokensHandler(request,env) {
+  const path=new URL(request.url).pathname;
+  const revokeMatch=path.match(/^\\/api\\/admin\\/integrations\\/tokens\\/(\\d+)$/);
+  if(!["GET","POST","DELETE"].includes(request.method)) return json({error:"روش درخواست پشتیبانی نمی‌شود."},405,{allow:"GET, POST, DELETE","cache-control":"no-store"});
+  if(request.method!=="GET"&&request.headers.get("Origin")!==new URL(request.url).origin) return json({error:"درخواست نامعتبر است."},403,{"cache-control":"no-store"});
   const user=await authenticatedUser(request,env);
-  if(!can(user,"users.roles.manage")) return json({error:"دسترسی مدیر لازم است."},401);
+  if(!can(user,"users.roles.manage")) return json({error:"دسترسی مدیر لازم است."},403,{"cache-control":"no-store"});
   const now=Math.floor(Date.now()/1000);
   if(request.method==="GET") {
     const rows=await env.DB.prepare("SELECT id,name,scopes,expires_at,revoked_at,last_used_at,created_at FROM mcp_access_tokens ORDER BY id DESC LIMIT 50").all();
-    return json({tokens:rows.results.map(x=>({...x,scopes:JSON.parse(x.scopes||"[]")}))});
+    return json({tokens:rows.results.map(x=>({...x,scopes:JSON.parse(x.scopes||"[]")}))},200,{"cache-control":"no-store"});
   }
   if(request.method==="POST") {
-    if(request.headers.get("Origin")!==new URL(request.url).origin) return json({error:"درخواست نامعتبر است."},403);
+    if(!(request.headers.get("content-type")||"").includes("application/json")) return json({error:"نوع محتوای درخواست باید JSON باشد."},415,{"cache-control":"no-store"});
     const body=await request.json().catch(()=>null),name=String(body?.name||"").trim().slice(0,80);
     const days=Number(body?.expiresInDays??90);
-    if(name.length<2||!Number.isInteger(days)||days<1||days>365) return json({error:"نام یا مدت اعتبار معتبر نیست."},400);
+    if(name.length<2||!Number.isInteger(days)||days<1||days>365) return json({error:"نام یا مدت اعتبار معتبر نیست."},400,{"cache-control":"no-store"});
     const scopes=["tmdb.read","library.read"];
     const token="mcp_"+randomToken()+randomToken();
     const created=await env.DB.prepare("INSERT INTO mcp_access_tokens(name,token_hash,scopes,expires_at,created_at) VALUES(?,?,?,?,?)").bind(name,await hash(token),JSON.stringify(scopes),now+days*86400,now).run();
     await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("mcp_token_created:"+created.meta.last_row_id).run();
-    return json({id:created.meta.last_row_id,name,token,scopes,expires_at:now+days*86400,warning:"این توکن فقط یک‌بار نمایش داده می‌شود."},201);
+    return json({id:created.meta.last_row_id,name,token,scopes,expires_at:now+days*86400,warning:"این توکن فقط یک‌بار نمایش داده می‌شود."},201,{"cache-control":"no-store"});
   }
-  const match=new URL(request.url).pathname.match(/^\/api\/admin\/integrations\/tokens\/(\d+)$/);
-  if(request.method==="DELETE"&&match) {
-    await env.DB.prepare("UPDATE mcp_access_tokens SET revoked_at=? WHERE id=? AND revoked_at IS NULL").bind(now,Number(match[1])).run();
-    await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("mcp_token_revoked:"+match[1]).run();
-    return json({ok:true});
+  if(request.method==="DELETE"&&revokeMatch) {
+    const id=Number(revokeMatch[1]);
+    if(!Number.isSafeInteger(id)||id<=0) return json({error:"شناسه اتصال معتبر نیست."},400,{"cache-control":"no-store"});
+    const result=await env.DB.prepare("UPDATE mcp_access_tokens SET revoked_at=? WHERE id=? AND revoked_at IS NULL").bind(now,id).run();
+    if(result.meta.changes) await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("mcp_token_revoked:"+id).run();
+    return json({ok:true,revoked:!!result.meta.changes},200,{"cache-control":"no-store"});
   }
-  return json({error:"روش درخواست پشتیبانی نمی‌شود."},405);
+  return json({error:"مسیر اتصال پیدا نشد."},404,{"cache-control":"no-store"});
 }
 
 export { mcpHandler, integrationTokensHandler };
