@@ -2,7 +2,7 @@ import { json, norm } from "../lib/http.js";
 import { getSetting, getSettings, saveSettings } from "../services/settings.js";
 import { tmdbRequest } from "../services/tmdb.js";
 import { runContentReview, getContentReviewStatus } from "../services/content-review.js";
-import { runFilmImageBackfill } from "../services/image-backfill.js";
+import { runFilmImageBackfill, getFilmImageBackfillStatus } from "../services/image-backfill.js";
 import {
   validText, validateFilmFields, uniqueNames, normalizeLinks, normalizeAwards
 } from "../domain/film.js";
@@ -175,7 +175,8 @@ async function adminTools(request, env, url, user) {
 
   if (path === "/api/admin/content-automation" && request.method === "GET") {
     if (!has("films.create")) return json({ error: "دسترسی مدیریتی لازم است." }, 403);
-    return json(await getContentReviewStatus(env), 200, { "cache-control": "no-store" });
+    const [review, images] = await Promise.all([getContentReviewStatus(env), getFilmImageBackfillStatus(env)]);
+    return json({ ...review, images }, 200, { "cache-control": "no-store" });
   }
 
   if (path === "/api/admin/content-automation/run" && request.method === "POST") {
@@ -186,7 +187,8 @@ async function adminTools(request, env, url, user) {
     ]);
     await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)")
       .bind("content_automation_manual_run:by:" + user.id).run();
-    return json({ ok: true, images, review, status: await getContentReviewStatus(env) });
+    const [status, imageStatus] = await Promise.all([getContentReviewStatus(env), getFilmImageBackfillStatus(env)]);
+    return json({ ok: true, images, review, status, imageStatus });
   }
 
   if (path.startsWith("/api/admin/tmdb/")) {
@@ -320,6 +322,7 @@ async function adminTools(request, env, url, user) {
       for (const name of actors) statements.push(env.DB.prepare("INSERT OR IGNORE INTO actors(name) VALUES(?)").bind(name));
       statements.push(env.DB.prepare("INSERT INTO films(title_fa,title_original,release_year,imdb_rating,imdb_url,director_id,country,runtime_minutes,dubbed_fa,synopsis,is_animation) VALUES(?,?,?,?,?,(SELECT id FROM directors WHERE lower(trim(name))=lower(trim(?)) LIMIT 1),?,?,?,?,0)")
         .bind(film.title_fa.trim(), film.title_original.trim(), Number(film.release_year), Number(film.imdb_rating), film.imdb_url || null, director || null, film.country || null, film.runtime_minutes || null, ["yes","no","unknown"].includes(film.dubbed_fa) ? film.dubbed_fa : "unknown", film.synopsis || null));
+       statements.push(env.DB.prepare("INSERT OR IGNORE INTO film_image_backfill(film_id,status) SELECT id,'pending' FROM films WHERE title_original=? AND release_year=?").bind(film.title_original, Number(film.release_year)));
       const filmIdQuery = "SELECT id FROM films WHERE title_original=? AND release_year=?";
       for (let i = 0; i < genres.length; i++) statements.push(env.DB.prepare("INSERT INTO film_genres(film_id,genre_id,is_primary) SELECT (" + filmIdQuery + "),(SELECT id FROM genres WHERE lower(trim(name))=lower(trim(?)) LIMIT 1),?").bind(film.title_original, Number(film.release_year), genres[i], i === 0 ? 1 : 0));
       for (let i = 0; i < actors.length; i++) statements.push(env.DB.prepare("INSERT INTO film_actors(film_id,actor_id,position) SELECT (" + filmIdQuery + "),(SELECT id FROM actors WHERE lower(trim(name))=lower(trim(?)) LIMIT 1),?").bind(film.title_original, Number(film.release_year), actors[i], i + 1));
