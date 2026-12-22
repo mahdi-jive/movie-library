@@ -24,7 +24,7 @@ function fa(n){return Number(n||0).toLocaleString('fa-IR')}
 function setView(admin){$('#public-view').classList.toggle('hidden',admin);$('#film-detail').classList.add('hidden');$('#admin-view').classList.toggle('hidden',!admin);$('#admin-open').classList.toggle('hidden',!me?.permissions?.includes('films.create'));$('#site-open').classList.toggle('hidden',!admin);$('#login-open').classList.toggle('hidden',!!me?.authenticated);$('#logout').classList.toggle('hidden',!me?.authenticated);$('#account-open').classList.toggle('hidden',!me?.authenticated||!me?.permissions?.includes('users.roles.manage'))}
 async function refreshMe(){try{const r=await fetch('/api/me',{cache:'no-store'});me=await r.json();const allowed=me.authenticated&&me.permissions?.includes('films.create');$('#user-state').textContent=me.authenticated?'وارد شده: '+(me.user?.display_name||me.user?.email):'';$('#admin-open').classList.toggle('hidden',!allowed);$('#site-open').classList.add('hidden');$('#logout').classList.toggle('hidden',!me.authenticated);$('#account-open').classList.toggle('hidden',!me.authenticated||!me.permissions?.includes('users.roles.manage'));$('#login-open').classList.toggle('hidden',!!me.authenticated);$('#recommendation-panel').classList.toggle('hidden',!me.authenticated||!me.permissions?.includes('recommendations.use'));if(allowed){$('#admin-open').textContent='پنل مدیریت';}else if(me.authenticated){$('#user-state').textContent+=' · بدون دسترسی مدیریتی';}return allowed}catch{me={authenticated:false};return false}}
 $('#admin-open').onclick=async()=>{if(await refreshMe()){setView(true);adminPage=1;writeAdminUrl(true);await loadAdmin()}};$('#site-open').onclick=()=>{setView(false);clearAdminUrl(true);loadPublic()};
-$('#logout').onclick=async()=>{await fetch('/api/logout',{method:'POST'});me={authenticated:false};setView(false);clearAdminUrl(true);$('#user-state').textContent='';await refreshMe();await loadPublic()};
+$('#logout').onclick=async()=>{await fetch('/api/logout',{method:'POST'});me={authenticated:false};setView(false);clearAdminUrl(true);$('#user-state').textContent='';await refreshMe();await loadPublic();await loadMyWatchlist()};
 const adminTabs=['overview','films','tmdb','comments','data','quality','settings'];
 function activateAdminTab(tab,push=false){
  if(!adminTabs.includes(tab))tab='films';
@@ -133,6 +133,35 @@ function renderPublic(data){
   return '<article class="panel movie-card">'+(f.primary_image_url?'<a href="'+esc(filmUrl(f.id))+'" data-open-film="'+f.id+'"><img class="movie-poster" loading="lazy" src="'+esc(f.primary_image_url)+'" alt="'+esc(f.title_fa)+'"></a>':'')+'<h3><a href="'+esc(filmUrl(f.id))+'" data-open-film="'+f.id+'">'+esc(f.title_fa)+'</a></h3><div class="original">'+esc(f.title_original)+' · '+fa(f.release_year)+'</div><div class="meta"><span class="rating">★ '+Number(f.imdb_rating).toFixed(1)+'/10</span> · '+esc(f.genres?.[0]||'بدون ژانر')+'</div><div class="card-foot"><span class="subline">'+esc((f.actors||[]).slice(0,2).join('، '))+'</span>'+dub+'</div></article>'
  }).join('')||'<div class="panel empty"><b>فیلمی برای نمایش وجود ندارد</b>با تغییر جستجو یا فیلترها دوباره تلاش کنید.</div>';
 }
+let watchlistFilter='all';
+async function loadMyWatchlist(filter=watchlistFilter){
+ const section=$('#my-watchlist'),host=$('#my-watchlist-items'),status=$('#my-watchlist-status');
+ if(!me?.authenticated){section.classList.add('hidden');return}
+ section.classList.remove('hidden');watchlistFilter=filter;
+ section.querySelectorAll('[data-watchlist-filter]').forEach(button=>{const active=button.dataset.watchlistFilter===filter;button.classList.toggle('primary',active);button.classList.toggle('light',!active)});
+ host.innerHTML='<div class="panel empty">در حال دریافت فهرست شخصی...</div>';status.textContent='';
+ try{
+  const response=await fetch('/api/watchlist');const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||'دریافت فهرست شخصی ناموفق بود');
+  const items=(data.items||[]).filter(item=>filter==='all'||item.watchlist_status===filter);
+  host.innerHTML=items.map(item=>'<article class="panel movie-card">'+(item.primary_image_url?'<a href="'+esc(filmUrl(item.id))+'" data-open-film="'+item.id+'"><img class="movie-poster" loading="lazy" src="'+esc(item.primary_image_url)+'" alt="'+esc(item.title_fa)+'"></a>':'')+'<h3><a href="'+esc(filmUrl(item.id))+'" data-open-film="'+item.id+'">'+esc(item.title_fa)+'</a></h3><div class="original">'+esc(item.title_original)+' · '+fa(item.release_year)+'</div><div class="meta"><span class="rating">★ '+Number(item.imdb_rating).toFixed(1)+'/10</span> · '+esc((item.genres||[]).slice(0,2).join('، ')||'بدون ژانر')+'</div><label class="watchlist-card-status">وضعیت تماشا<select class="field" data-watchlist-status="'+item.id+'"><option value="planned" '+(item.watchlist_status==='planned'?'selected':'')+'>می‌خواهم ببینم</option><option value="watching" '+(item.watchlist_status==='watching'?'selected':'')+'>در حال تماشا</option><option value="watched" '+(item.watchlist_status==='watched'?'selected':'')+'>تماشا کرده‌ام</option></select></label><button class="btn light" type="button" data-watchlist-remove="'+item.id+'">حذف از فهرست</button></article>').join('')||'<div class="panel empty">در این بخش هنوز فیلمی ذخیره نشده است.</div>';
+  status.textContent=fa(items.length)+' فیلم در این فهرست نمایش داده می‌شود.';
+ }catch(error){host.innerHTML='<div class="panel empty">'+esc(error.message)+'</div>'}
+}
+$('#my-watchlist').addEventListener('click',async event=>{
+ const filterButton=event.target.closest('[data-watchlist-filter]');
+ if(filterButton){await loadMyWatchlist(filterButton.dataset.watchlistFilter);return}
+ if(event.target.closest('#watchlist-refresh')){await loadMyWatchlist();return}
+ const link=event.target.closest('[data-open-film]');
+ if(link){event.preventDefault();writePublicUrl(true,link.dataset.openFilm);await loadPublic();return}
+ const remove=event.target.closest('[data-watchlist-remove]');
+ if(remove){remove.disabled=true;try{const response=await fetch('/api/watchlist/'+encodeURIComponent(remove.dataset.watchlistRemove),{method:'DELETE'});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'حذف فیلم ناموفق بود');await loadMyWatchlist()}catch(error){$('#my-watchlist-status').textContent=error.message;remove.disabled=false}}
+});
+$('#my-watchlist').addEventListener('change',async event=>{
+ const select=event.target.closest('[data-watchlist-status]');if(!select)return;
+ select.disabled=true;$('#my-watchlist-status').textContent='در حال ذخیره وضعیت...';
+ try{const response=await fetch('/api/watchlist/'+encodeURIComponent(select.dataset.watchlistStatus),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({status:select.value})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'ذخیره وضعیت ناموفق بود');$('#my-watchlist-status').textContent='وضعیت تماشا ذخیره شد.';await loadMyWatchlist()}catch(error){$('#my-watchlist-status').textContent=error.message;select.disabled=false}
+});
 async function loadMoodDiscovery(mood='mind'){
  const host=$('#mood-results'),status=$('#mood-status');
  host.innerHTML='<div class="panel empty">در حال پیدا کردن فیلم‌ها...</div>';status.textContent='';
@@ -176,29 +205,39 @@ async function loadFilmDetail(id){
   if(detailArticle){
    const watchlistBar=document.createElement('div');
    watchlistBar.className='watchlist-actions';
-   watchlistBar.innerHTML='<label class="section-help" for="watchlist-status">وضعیت تماشا</label><select id="watchlist-status" class="field"><option value="planned">می‌خواهم ببینم</option><option value="watching">در حال تماشا</option><option value="watched">تماشا کرده‌ام</option></select><button id="watchlist-toggle" class="btn light" type="button">＋ افزودن به فهرست من</button><span id="watchlist-message" class="section-help" aria-live="polite"></span>';
+   watchlistBar.innerHTML='<label class="section-help" for="watchlist-status">وضعیت تماشا</label><select id="watchlist-status" class="field"><option value="planned">می‌خواهم ببینم</option><option value="watching">در حال تماشا</option><option value="watched">تماشا کرده‌ام</option></select><button id="watchlist-toggle" class="btn light" type="button">＋ افزودن به فهرست من</button><button id="watchlist-remove" class="btn light" type="button" hidden>حذف از فهرست</button><span id="watchlist-message" class="section-help" aria-live="polite"></span>';
    detailArticle.prepend(watchlistBar);
-   const watchlistButton=watchlistBar.querySelector('#watchlist-toggle'),watchlistSelect=watchlistBar.querySelector('#watchlist-status'),watchlistMessage=watchlistBar.querySelector('#watchlist-message');
+   const watchlistButton=watchlistBar.querySelector('#watchlist-toggle'),watchlistRemoveButton=watchlistBar.querySelector('#watchlist-remove'),watchlistSelect=watchlistBar.querySelector('#watchlist-status'),watchlistMessage=watchlistBar.querySelector('#watchlist-message');
    let savedToWatchlist=false;
-   if(!me?.authenticated){watchlistSelect.disabled=true;watchlistMessage.textContent='برای ذخیره فیلم وارد حساب کاربری شوید.'}
+   if(!me?.authenticated){watchlistSelect.disabled=true;watchlistRemoveButton.hidden=true;watchlistMessage.textContent='برای ذخیره فیلم وارد حساب کاربری شوید.'}
    else{
-    try{const stateResponse=await fetch('/api/watchlist/'+encodeURIComponent(id));const state=await stateResponse.json();if(!stateResponse.ok)throw new Error(state.error||'وضعیت فهرست دریافت نشد');savedToWatchlist=state.saved;if(state.status)watchlistSelect.value=state.status;watchlistButton.textContent=savedToWatchlist?'− حذف از فهرست من':'＋ افزودن به فهرست من';}
+    try{const stateResponse=await fetch('/api/watchlist/'+encodeURIComponent(id));const state=await stateResponse.json();if(!stateResponse.ok)throw new Error(state.error||'وضعیت فهرست دریافت نشد');savedToWatchlist=state.saved;if(state.status)watchlistSelect.value=state.status;watchlistButton.textContent=savedToWatchlist?'ذخیره وضعیت':'＋ افزودن به فهرست من';watchlistRemoveButton.hidden=!savedToWatchlist;}
     catch(error){watchlistMessage.textContent=error.message}
    }
    watchlistButton.onclick=async()=>{
     if(!me?.authenticated){login.showModal();return}
     watchlistButton.disabled=true;watchlistMessage.textContent='در حال ذخیره...';
     try{
-     const response=savedToWatchlist
-      ?await fetch('/api/watchlist/'+encodeURIComponent(id),{method:'DELETE'})
-      :await fetch('/api/watchlist/'+encodeURIComponent(id),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({status:watchlistSelect.value})});
+     const response=await fetch('/api/watchlist/'+encodeURIComponent(id),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({status:watchlistSelect.value})});
      const result=await response.json().catch(()=>({}));
      if(!response.ok)throw new Error(result.error||'ذخیره فهرست ناموفق بود');
-     savedToWatchlist=!savedToWatchlist;
-     watchlistButton.textContent=savedToWatchlist?'− حذف از فهرست من':'＋ افزودن به فهرست من';
-     watchlistMessage.textContent=savedToWatchlist?'فیلم به فهرست شخصی اضافه شد.':'فیلم از فهرست شخصی حذف شد.';
+     savedToWatchlist=true;watchlistButton.textContent='ذخیره وضعیت';watchlistRemoveButton.hidden=false;
+     watchlistMessage.textContent='وضعیت تماشا ذخیره شد.';
+     await loadMyWatchlist();
     }catch(error){watchlistMessage.textContent=error.message}
     finally{watchlistButton.disabled=false}
+   };
+   watchlistRemoveButton.onclick=async()=>{
+    watchlistRemoveButton.disabled=true;watchlistMessage.textContent='در حال حذف...';
+    try{
+     const response=await fetch('/api/watchlist/'+encodeURIComponent(id),{method:'DELETE'});
+     const result=await response.json().catch(()=>({}));
+     if(!response.ok)throw new Error(result.error||'حذف از فهرست ناموفق بود');
+     savedToWatchlist=false;watchlistRemoveButton.hidden=true;watchlistButton.textContent='＋ افزودن به فهرست من';
+     watchlistMessage.textContent='فیلم از فهرست شخصی حذف شد.';
+     await loadMyWatchlist();
+    }catch(error){watchlistMessage.textContent=error.message}
+    finally{watchlistRemoveButton.disabled=false}
    };
   }
   const similarSection=document.createElement('section');
@@ -460,5 +499,5 @@ $('#check-images').onclick=async()=>{const b=$('#check-images');b.disabled=true;
 async function loadEntities(){const type=$('#entity-type').value,host=$('#entity-list');host.textContent='در حال بارگذاری...';try{const rows=await adminJson('/api/admin/entities?type='+encodeURIComponent(type));host.innerHTML=rows.map(x=>'<div class="entity-row"><div><b>'+esc(x.name)+'</b>'+(x.award_name?'<small>'+esc(x.award_name)+'</small>':'')+'<small>استفاده در '+fa(x.usage_count)+' مورد</small></div><div><button class="smallbtn" data-entity-edit="'+x.id+'" data-name="'+esc(x.name)+'">تغییر نام</button><button class="smallbtn danger" data-entity-delete="'+x.id+'" data-name="'+esc(x.name)+'">حذف</button></div></div>').join('')||'موردی وجود ندارد.'}catch(e){host.textContent=e.message}}
 $('#load-entities').onclick=loadEntities;$('#entity-type').onchange=loadEntities;
 $('#entity-list').onclick=async e=>{const edit=e.target.closest('[data-entity-edit]'),del=e.target.closest('[data-entity-delete]');if(!edit&&!del)return;const type=$('#entity-type').value,id=(edit||del).dataset[edit?'entityEdit':'entityDelete'],name=(edit||del).dataset.name;if(edit){const next=prompt('نام جدید را وارد کنید:',name);if(!next||next.trim()===name)return;try{await adminJson('/api/admin/entities/'+type+'/'+id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({name:next.trim()})});await loadEntities()}catch(err){alert(err.message)}}else if(confirm('«'+name+'» حذف شود؟')){try{await adminJson('/api/admin/entities/'+type+'/'+id,{method:'DELETE'});await loadEntities()}catch(err){alert(err.message)}}};
-async function start(){const authError=new URLSearchParams(location.search).get('auth'),allowed=await refreshMe(),state=new URLSearchParams(location.search),adminView=allowed&&state.get('view')==='admin';setView(adminView);if(adminView){await loadAdmin();if(adminTabs.includes(state.get('tab'))){activateAdminTab(state.get('tab'),false)}}else{await loadPublic();await loadRecommendation();await loadMoodDiscovery()}if(authError){$('#login-error').textContent='ورود با GitHub ناموفق بود؛ دوباره تلاش کنید.';login.showModal();history.replaceState({},'',location.pathname)}}
+async function start(){const authError=new URLSearchParams(location.search).get('auth'),allowed=await refreshMe(),state=new URLSearchParams(location.search),adminView=allowed&&state.get('view')==='admin';setView(adminView);if(adminView){await loadAdmin();if(adminTabs.includes(state.get('tab'))){activateAdminTab(state.get('tab'),false)}}else{await loadPublic();await loadRecommendation();await loadMoodDiscovery();await loadMyWatchlist()}if(authError){$('#login-error').textContent='ورود با GitHub ناموفق بود؛ دوباره تلاش کنید.';login.showModal();history.replaceState({},'',location.pathname)}}
 start();
