@@ -62,7 +62,7 @@ async function processFilm(env, film) {\n  const db = env.DB;
   }
 
   const [externalIds, poster, backdrop] = await Promise.all([
-    tmdbRequest({ DB: db }, "/movie/" + match.id + "/external_ids"),
+    tmdbRequest(env, "/movie/" + match.id + "/external_ids"),
     downloadImage(match.poster_path, "w500"),
     downloadImage(match.backdrop_path, "w780")
   ]);
