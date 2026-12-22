@@ -50,20 +50,9 @@ export default {
       } catch (error) {
         console.error(JSON.stringify({ event: "film_image_backfill_error", message: String(error?.message || error) }));
       }
-      const scheduledAt = Number(controller?.scheduledTime) || Date.now();
       try {
-        const pending = await env.DB.prepare(`
-          SELECT COUNT(*) AS count
-          FROM films f
-          LEFT JOIN content_review_state s ON s.film_id=f.id
-          WHERE s.film_id IS NULL OR s.schema_version<>1 OR s.content_hash IS NULL
-        `).first();
-        const initialSweepPending = Number(pending?.count || 0) > 0;
-        const periodicReviewDue = new Date(scheduledAt).getUTCMinutes() % 15 === 0;
-        if (initialSweepPending || periodicReviewDue) {
-          const reviewResult = await runContentReview(env, 25);
-          console.log(JSON.stringify({ event: "content_review", initial_sweep: initialSweepPending, ...reviewResult }));
-        }
+        const reviewResult = await runContentReview(env, 25);
+        console.log(JSON.stringify({ event: "content_review", ...reviewResult }));
       } catch (error) {
         console.error(JSON.stringify({ event: "content_review_error", message: String(error?.message || error) }));
       }
