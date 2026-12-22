@@ -261,8 +261,8 @@ async function loadSiteSettings(){
 $('#reload-site-settings').onclick=loadSiteSettings;
 $('#save-site-settings').onclick=async()=>{
  const button=$('#save-site-settings'),status=$('#site-settings-status'),values={},resetKeys=[];
- document.querySelectorAll('[data-setting-key]').forEach(input=>{if(input.value.trim())values[input.dataset.settingKey]=input.value.trim()});
  document.querySelectorAll('[data-reset-key]:checked').forEach(input=>resetKeys.push(input.dataset.resetKey));
+ document.querySelectorAll('[data-setting-key]').forEach(input=>{if(input.value.trim()&&!resetKeys.includes(input.dataset.settingKey))values[input.dataset.settingKey]=input.value.trim()});
  button.disabled=true;status.textContent='در حال ذخیره تنظیمات...';
  try{await adminJson('/api/admin/settings',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({values,resetKeys})});status.textContent='تنظیمات ذخیره شد.';await loadSiteSettings()}
  catch(e){status.textContent=e.message}
