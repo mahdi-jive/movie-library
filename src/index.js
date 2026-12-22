@@ -3,6 +3,7 @@ import { githubAuth, emailPasswordAuth, emailPasswordRegister, authenticatedUser
 import { json } from "./lib/http.js";
 import { OPENAPI } from "./openapi.js";
 import { mcpHandler, integrationTokensHandler } from "./routes/mcp.js";
+import { runFilmImageBackfill } from "./services/image-backfill.js";
 
 async function serveAssets(request, env, url) {
   const response = await env.ASSETS.fetch(request);
@@ -39,7 +40,7 @@ async function serveAssets(request, env, url) {
 }
 
 export default {
-  async fetch(request, env) {
+  async scheduled(_controller, env, ctx) {\n    ctx.waitUntil(runFilmImageBackfill(env));\n  },\n  async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/admin/api-token" && request.method === "GET") {
       const admin = await authenticatedUser(request, env);
