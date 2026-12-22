@@ -7,19 +7,12 @@ const definitions = [
 ];
 
 const encoder = new TextEncoder();
-const salt = encoder.encode("movie-library-settings-encryption-v1");
 
 async function encryptionKey(env) {
-  const master = env.GITHUB_CLIENT_SECRET || env.GITHUB_CLIENT_ID;
-  if (!master) throw new Error("برای ذخیره امن تنظیمات، ابتدا حداقل یکی از مقادیر OAuth در Cloudflare باید تنظیم شده باشد.");
-  const material = await crypto.subtle.importKey("raw", encoder.encode(master), "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt, iterations: 210000, hash: "SHA-256" },
-    material,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"]
-  );
+  if (!env.SETTINGS_ENCRYPTION_KEY) throw new Error("کلید رمزنگاری تنظیمات در محیط Worker تعریف نشده است.");
+  const raw = fromBase64(env.SETTINGS_ENCRYPTION_KEY);
+  if (raw.length !== 32) throw new Error("کلید رمزنگاری تنظیمات معتبر نیست.");
+  return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
 
 function toBase64(bytes) {
