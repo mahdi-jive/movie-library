@@ -196,3 +196,7 @@
 .mcp-token-state.inactive{background:#f1f2f4;color:#697386}
 .mcp-token-row .btn{flex-shrink:0}
 @media(max-width:720px){.mcp-token-form{grid-template-columns:1fr}.mcp-token-form .btn{width:100%}.mcp-token-row{align-items:flex-start;flex-direction:column}.mcp-token-row .btn{width:100%}.mcp-token-secret{align-items:stretch;flex-direction:column}.mcp-token-secret .btn{width:100%}}
+
+
+/* Mood-based discovery */
+.mood-discovery{margin:18px 0}.mood-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.mood-heading h3{margin:0 0 6px}.mood-options{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}.mood-options .btn{white-space:nowrap}.mood-discovery .cards{margin-top:8px}
