@@ -24,7 +24,6 @@ const fields = {
   tmdb_vote_count: { type: ["integer", "null"], minimum: 0 }
 };
 
-const CONTENT_FIELDS = Object.keys(fields);
 const CONTENT_TOOL_DEFINITIONS = [
   { name: "get_content_overview", description: "Get library totals, year coverage and content completeness counters before planning catalog work.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "list_library_films", description: "List catalog records with pagination and filters. Use missing_field to find records needing editorial completion.", inputSchema: { type: "object", properties: { query: { type: "string", maxLength: 200 }, year: { type: "integer", minimum: 1895, maximum: 2100 }, year_from: { type: "integer", minimum: 1895, maximum: 2100 }, year_to: { type: "integer", minimum: 1895, maximum: 2100 }, missing_field: { type: "string", enum: ["title_fa", "synopsis", "director", "country", "imdb_url", "genres", "actors", "dubbed_fa", "tmdb_id"] }, page: { type: "integer", minimum: 1, maximum: 10000 }, page_size: { type: "integer", minimum: 1, maximum: 100 } }, additionalProperties: false } },
@@ -107,6 +106,7 @@ function validatePayload(args, isCreate) {
   if (args.dubbed_fa!==undefined&&!["yes","no","unknown"].includes(args.dubbed_fa)) return "وضعیت دوبله معتبر نیست.";
   if (args.runtime_minutes!==undefined&&args.runtime_minutes!==null&&(!Number.isInteger(args.runtime_minutes)||args.runtime_minutes<1||args.runtime_minutes>600)) return "مدت فیلم معتبر نیست.";
   if (args.genres!==undefined&&(!Array.isArray(args.genres)||!args.genres.every(x=>text(x,80,true)))) return "ژانرها معتبر نیستند.";
+  if (args.primary_genre!==undefined&&(!text(args.primary_genre,80,true)||args.genres===undefined)) return "برای تغییر ژانر اصلی باید آرایه genres را نیز ارسال کنید.";
   if (args.actors!==undefined&&(!Array.isArray(args.actors)||!args.actors.every(x=>text(x,120,true)))) return "بازیگران معتبر نیستند.";
   if (args.genres!==undefined && args.genres.length===0) return "برای ثبت فیلم حداقل یک ژانر لازم است.";
   if (args.links!==undefined&&normalizeLinks(args.links)===null) return "لینک‌ها معتبر نیستند.";
