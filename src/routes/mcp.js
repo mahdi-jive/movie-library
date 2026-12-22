@@ -115,7 +115,7 @@ async function mcpHandler(request,env) {
 
 async function integrationTokensHandler(request,env) {
   const path=new URL(request.url).pathname;
-  const revokeMatch=path.match(/^\\/api\\/admin\\/integrations\\/tokens\\/(\\d+)$/);
+  const revokeMatch=path.match(new RegExp("^/api/admin/integrations/tokens/([0-9]+)$"));
   if(!["GET","POST","DELETE"].includes(request.method)) return json({error:"روش درخواست پشتیبانی نمی‌شود."},405,{allow:"GET, POST, DELETE","cache-control":"no-store"});
   if(request.method!=="GET"&&request.headers.get("Origin")!==new URL(request.url).origin) return json({error:"درخواست نامعتبر است."},403,{"cache-control":"no-store"});
   const user=await authenticatedUser(request,env);
