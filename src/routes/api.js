@@ -218,6 +218,26 @@ async function api(request, env, url) {
     if(!film)return json({error:"فیلم پیدا نشد."},404);
     if(!env.IMAGES)return json({error:"فضای ذخیره‌سازی تصاویر هنوز فعال نشده است."},503);
     if(request.method==="POST" && !imageId){
+      if((request.headers.get("content-type")||"").includes("application/json")){
+        const body=await request.json().catch(()=>null); let source;
+        try{source=new URL(String(body?.url||""))}catch{return json({error:"نشانی تصویر معتبر نیست."},400)}
+        if(source.protocol!=="https:"||source.hostname!=="image.tmdb.org"||source.port||source.username||source.password||!/^\/t\/(p|w[0-9]+)\//.test(source.pathname))return json({error:"فقط نشانی مستقیم تصویر از CDN معتبر TMDB پذیرفته می‌شود."},400);
+        let response; try{response=await fetch(source.toString(),{redirect:"manual",signal:AbortSignal.timeout(12000),headers:{"Accept":"image/jpeg,image/png,image/webp"}})}catch{return json({error:"دریافت تصویر از منبع انجام نشد."},400)}
+        if(!response.ok||response.status>=300)return json({error:"منبع تصویر پاسخ معتبر نداد."},400);
+        const declared=Number(response.headers.get("content-length")||0); if(declared>8388608)return json({error:"حجم تصویر بیش از ۸ مگابایت است."},400);
+        const bytes=new Uint8Array(await response.arrayBuffer()); if(bytes.length<1||bytes.length>8388608)return json({error:"حجم تصویر باید حداکثر ۸ مگابایت باشد."},400);
+        let mime=null,ext=null;
+        if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255){mime="image/jpeg";ext="jpg"}
+        else if(bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71){mime="image/png";ext="png"}
+        else if(String.fromCharCode(...bytes.slice(0,4))==="RIFF"&&String.fromCharCode(...bytes.slice(8,12))==="WEBP"){mime="image/webp";ext="webp"}
+        if(!mime)return json({error:"فایل دریافتی تصویر JPG، PNG یا WebP معتبر نیست."},400);
+        const objectKey="films/"+filmId+"/"+randomToken()+"."+ext;
+        const current=await env.DB.prepare("SELECT COUNT(*) AS total FROM film_images WHERE film_id=?").bind(filmId).first();
+        await env.IMAGES.put(objectKey,bytes,{httpMetadata:{contentType:mime,cacheControl:"public, max-age=31536000, immutable"}});
+        const ins=await env.DB.prepare("INSERT INTO film_images(film_id,object_key,mime_type,size_bytes,alt_text,is_primary,sort_order) VALUES(?,?,?,?,?,?,?)").bind(filmId,objectKey,mime,bytes.length,String(body?.alt_text||"").slice(0,200),Number(current?.total||0)===0?1:0,Number(current?.total||0)).run();
+        await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(filmId,"image_imported_from_url:by:"+user.id).run();
+        return json({id:ins.meta.last_row_id,url:"/media/"+objectKey,is_primary:Number(current?.total||0)===0},201);
+      }
       const form=await request.formData().catch(()=>null),file=form?.get("file");
       if(!file || typeof file.arrayBuffer!=="function")return json({error:"فایل تصویر ارسال نشده است."},400);
       if(file.size<1 || file.size>8388608)return json({error:"حجم تصویر باید حداکثر ۸ مگابایت باشد."},400);
