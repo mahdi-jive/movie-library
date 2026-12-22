@@ -161,6 +161,7 @@ export async function getFilmImageBackfillStatus(env) {
     pending: counts.pending || 0,
     not_found: counts.not_found || 0,
     failed: counts.failed || 0,
-    missing_images: Number(missing?.count || 0)
+    missing_images: Number(missing?.count || 0),
+    not_queued: Math.max(0, Number(missing?.count || 0) - (counts.pending || 0) - (counts.failed || 0) - (counts.not_found || 0))
   };
 }
