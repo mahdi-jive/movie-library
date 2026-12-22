@@ -131,7 +131,7 @@ async function processFilm(env, film) {
 export async function runFilmImageBackfill(env) {
   if (!env?.DB) return { processed: 0, reason: "database_unavailable" };
   const { results = [] } = await env.DB.prepare(
-    "SELECT f.id,f.title_original,f.release_year,q.attempts FROM film_image_backfill q JOIN films f ON f.id=q.film_id WHERE q.status='pending' ORDER BY f.release_year DESC,f.id DESC LIMIT ?"
+    "SELECT f.id,f.title_original,f.release_year,q.attempts FROM film_image_backfill q JOIN films f ON f.id=q.film_id WHERE q.status='pending' AND (q.last_error IS NULL OR q.updated_at<datetime('now','-5 minutes')) ORDER BY f.release_year DESC,f.id DESC LIMIT ?"
   ).bind(BATCH_SIZE).all();
   if (!results.length) return { processed: 0, remaining: 0 };
 
@@ -149,10 +149,11 @@ export async function runFilmImageBackfill(env) {
 
 export async function getFilmImageBackfillStatus(env) {
   if (!env?.DB) return { total: 0, done: 0, pending: 0, not_found: 0, failed: 0, missing_images: 0 };
-  const [total, queue, missing] = await Promise.all([
+  const [total, queue, missing, recentErrors] = await Promise.all([
     env.DB.prepare("SELECT COUNT(*) AS count FROM films").first(),
     env.DB.prepare("SELECT status,COUNT(*) AS count FROM film_image_backfill GROUP BY status").all(),
-    env.DB.prepare("SELECT COUNT(*) AS count FROM films f WHERE NOT EXISTS (SELECT 1 FROM film_images i WHERE i.film_id=f.id)").first()
+    env.DB.prepare("SELECT COUNT(*) AS count FROM films f WHERE NOT EXISTS (SELECT 1 FROM film_images i WHERE i.film_id=f.id)").first(),
+    env.DB.prepare("SELECT f.title_original,q.last_error,q.updated_at FROM film_image_backfill q JOIN films f ON f.id=q.film_id WHERE q.last_error IS NOT NULL ORDER BY q.updated_at DESC LIMIT 5").all()
   ]);
   const counts = Object.fromEntries((queue.results || []).map(row => [row.status, Number(row.count || 0)]));
   return {
@@ -162,6 +163,7 @@ export async function getFilmImageBackfillStatus(env) {
     not_found: counts.not_found || 0,
     failed: counts.failed || 0,
     missing_images: Number(missing?.count || 0),
-    not_queued: Math.max(0, Number(missing?.count || 0) - (counts.pending || 0) - (counts.failed || 0) - (counts.not_found || 0))
+    not_queued: Math.max(0, Number(missing?.count || 0) - (counts.pending || 0) - (counts.failed || 0) - (counts.not_found || 0)),
+    recent_errors: (recentErrors.results || []).map(row => ({ title: row.title_original, message: row.last_error, updated_at: row.updated_at }))
   };
 }
