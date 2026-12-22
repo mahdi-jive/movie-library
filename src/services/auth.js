@@ -1,4 +1,5 @@
 import { json, norm } from "../lib/http.js";
+import { getSetting } from "./settings.js";
 
 async function hash(value) {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -88,7 +89,7 @@ async function emailPasswordAuth(request, env) {
   const email=norm(body?.email).slice(0,254);
   const password=typeof body?.password==="string"?body.password:"";
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length<1 || password.length>256) return fail("ایمیل یا رمز عبور نادرست است.",401);
-  const ownerEmail=norm(env.OWNER_EMAIL);
+  const ownerEmail=norm(await getSetting(env,"OWNER_EMAIL"));
   const account=ownerEmail && email===ownerEmail
     ? await env.DB.prepare("SELECT u.id,u.email,u.display_name FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE lower(u.email)=? AND r.name='Admin' LIMIT 1").bind(email).first()
     : await env.DB.prepare("SELECT id,email,display_name FROM users WHERE auth_provider='email' AND lower(email)=? LIMIT 1").bind(email).first();
@@ -122,7 +123,8 @@ async function emailPasswordRegister(request, env) {
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("نشانی ایمیل معتبر نیست.",400);
   if(password.length<8 || password.length>256) return fail("رمز عبور باید حداقل ۸ و حداکثر ۲۵۶ نویسه باشد.",400);
   if(displayName.length<2) return fail("نام نمایشی باید حداقل ۲ نویسه باشد.",400);
-  if(norm(env.OWNER_EMAIL) && email===norm(env.OWNER_EMAIL)) return fail("این ایمیل برای حساب مدیر رزرو شده است.",409);
+  const ownerEmail=norm(await getSetting(env,"OWNER_EMAIL"));
+  if(ownerEmail && email===ownerEmail) return fail("این ایمیل برای حساب مدیر رزرو شده است.",409);
   const duplicate=await env.DB.prepare("SELECT id FROM users WHERE lower(email)=? LIMIT 1").bind(email).first();
   if(duplicate) return fail("این ایمیل قبلاً ثبت شده است. وارد حساب شوید.",409);
   const memberRole=await env.DB.prepare("SELECT id FROM roles WHERE name='Member'").first();
@@ -151,17 +153,20 @@ async function emailPasswordRegister(request, env) {
 }
 
 async function githubAuth(request, env, url) {
-  const redirectUri=env.GITHUB_REDIRECT_URI;
+  const [clientId,clientSecret,redirectUri,ownerEmail]=await Promise.all([
+    getSetting(env,"GITHUB_CLIENT_ID"),getSetting(env,"GITHUB_CLIENT_SECRET"),
+    getSetting(env,"GITHUB_REDIRECT_URI"),getSetting(env,"OWNER_EMAIL")
+  ]);
   if(!redirectUri) return authFailure("نشانی بازگشت OAuth تنظیم نشده است.",503);
   const appOrigin=new URL(redirectUri).origin;
   const clearState="gh_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/auth/github; Max-Age=0";
   if(url.pathname==="/auth/github" && request.method==="GET") {
-    if(!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) return authFailure("تنظیمات ورود GitHub کامل نیست.",503);
+    if(!clientId || !clientSecret) return authFailure("تنظیمات ورود GitHub کامل نیست.",503);
     const rate=await checkLoginRateLimit(request,env);
     if(!rate.allowed) return authFailure("تعداد درخواست‌های ورود بیش از حد مجاز است. کمی بعد دوباره تلاش کنید.",429,{"retry-after":String(rate.retryAfter)});
     const state=randomToken();
     const authorize=new URL("https://github.com/login/oauth/authorize");
-    authorize.searchParams.set("client_id",env.GITHUB_CLIENT_ID);
+    authorize.searchParams.set("client_id",clientId);
     authorize.searchParams.set("redirect_uri",redirectUri);
     authorize.searchParams.set("scope","read:user user:email");
     authorize.searchParams.set("state",state);
@@ -176,12 +181,12 @@ async function githubAuth(request, env, url) {
     const received=url.searchParams.get("state")||"";
     if(!expected || !received || expected!==received) return new Response("درخواست ورود معتبر نیست. دوباره تلاش کنید.",{status:400,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
     if(url.searchParams.has("error") || !url.searchParams.get("code")) return new Response("ورود GitHub لغو شد یا مجوز داده نشد.",{status:401,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
-    if(!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) return new Response("تنظیمات OAuth کامل نیست.",{status:503,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
+    if(!clientId || !clientSecret) return new Response("تنظیمات OAuth کامل نیست.",{status:503,headers:{"content-type":"text/plain; charset=utf-8","set-cookie":clearState,"cache-control":"no-store"}});
     try {
       const tokenResponse=await fetch("https://github.com/login/oauth/access_token",{
         method:"POST",
         headers:{"accept":"application/json","content-type":"application/json"},
-        body:JSON.stringify({client_id:env.GITHUB_CLIENT_ID,client_secret:env.GITHUB_CLIENT_SECRET,code:url.searchParams.get("code"),redirect_uri:redirectUri})
+        body:JSON.stringify({client_id:clientId,client_secret:clientSecret,code:url.searchParams.get("code"),redirect_uri:redirectUri})
       });
       const tokenData=await tokenResponse.json();
       if(!tokenResponse.ok || !tokenData.access_token) throw new Error("token_exchange_failed");
@@ -203,7 +208,7 @@ async function githubAuth(request, env, url) {
         const created=await env.DB.prepare("INSERT INTO users(auth_provider,provider_user_id,email,display_name) VALUES('github',?,?,?)").bind(String(githubUser.id),email,displayName).run();
         account={id:created.meta.last_row_id};
       }
-      if(norm(env.OWNER_EMAIL) && email===norm(env.OWNER_EMAIL)) {
+      if(norm(ownerEmail) && email===norm(ownerEmail)) {
         const adminRole=await env.DB.prepare("SELECT id FROM roles WHERE name='Admin'").first();
         if(adminRole) await env.DB.prepare("INSERT OR IGNORE INTO user_roles(user_id,role_id) VALUES(?,?)").bind(account.id,adminRole.id).run();
       }
