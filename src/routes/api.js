@@ -202,7 +202,41 @@ async function api(request, env, url) {
   }
   if(url.pathname==="/api/recommendations/next" && request.method==="GET"){
     if(!can(user,"recommendations.use"))return json({error:"برای دریافت پیشنهاد فیلم ابتدا وارد حساب کاربری شوید."},401);
-    const film=await env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE NOT EXISTS (SELECT 1 FROM user_film_recommendation_states s WHERE s.user_id=? AND s.film_id=f.id AND (s.state IN ('seen','never') OR (s.state='skipped' AND s.updated_at>=datetime('now','-30 days')))) ORDER BY RANDOM() LIMIT 1").bind(user.id).first();
+    const film=await env.DB.prepare(`
+      SELECT f.*,d.name AS director,
+        (
+          SELECT COALESCE(SUM(
+            (CASE WHEN seed.director_id IS NOT NULL AND seed.director_id=f.director_id THEN 4 ELSE 0 END)
+            + (SELECT COUNT(*) FROM film_genres candidate_genre
+               JOIN film_genres seed_genre ON seed_genre.genre_id=candidate_genre.genre_id
+               WHERE candidate_genre.film_id=f.id AND seed_genre.film_id=seed.id)*3
+            + (SELECT COUNT(*) FROM film_actors candidate_actor
+               JOIN film_actors seed_actor ON seed_actor.actor_id=candidate_actor.actor_id
+               WHERE candidate_actor.film_id=f.id AND seed_actor.film_id=seed.id)*2
+          ),0)
+          FROM films seed
+          WHERE seed.id IN (
+            SELECT film_id FROM film_ratings WHERE user_id=? AND rating>=7
+            UNION
+            SELECT film_id FROM user_watchlist WHERE user_id=? AND status IN ('watching','watched')
+          ) AND seed.id<>f.id
+        ) AS taste_score
+      FROM films f
+      LEFT JOIN directors d ON d.id=f.director_id
+      WHERE NOT EXISTS (
+        SELECT 1 FROM user_film_recommendation_states s
+        WHERE s.user_id=? AND s.film_id=f.id
+          AND (s.state IN ('seen','never') OR (s.state='skipped' AND s.updated_at>=datetime('now','-30 days')))
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM user_watchlist w
+        WHERE w.user_id=? AND w.film_id=f.id AND w.status='watched'
+      )
+      ORDER BY taste_score DESC,
+        CASE WHEN taste_score>0 THEN f.imdb_rating ELSE 0 END DESC,
+        RANDOM()
+      LIMIT 1
+    `).bind(user.id,user.id,user.id,user.id).first();
     if(!film)return json({film:null,message:"فعلاً فیلم تازه‌ای برای پیشنهاد باقی نمانده است."});
     const [item]=await hydrateFilmList(env.DB,[film]);
     return json({film:item});
