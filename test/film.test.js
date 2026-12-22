@@ -42,11 +42,11 @@ test("film field validation accepts a valid non-animated film", () => {
   assert.equal(validateFilmFields(validFilm), null);
 });
 
-test("film field validation keeps editorial IMDb thresholds out of data validation", () => {
+test("film field validation keeps editorial selection rules out of data validation", () => {
   assert.equal(validateFilmFields({ ...validFilm, imdb_rating: 6.4 }), null);
   assert.equal(validateFilmFields({ ...validFilm, imdb_rating: 7.55 }), null);
   assert.match(validateFilmFields({ ...validFilm, imdb_rating: 10.1 }), /IMDb/);
-  assert.match(validateFilmFields({ ...validFilm, is_animation: true }), /انیمیشنی/);
+  assert.equal(validateFilmFields({ ...validFilm, is_animation: true }), null);
 });
 
 test("film field validation allows upcoming release years", () => {

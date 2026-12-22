@@ -1,9 +1,11 @@
 import { json } from "../lib/http.js";
 import { authenticatedUser, can, hash, randomToken } from "../services/auth.js";
 import { tmdbRequest } from "../services/tmdb.js";
+import { CONTENT_TOOL_DEFINITIONS, callContentTool } from "../services/mcp-content.js";
 
 const PROTOCOL_VERSION = "2025-03-26";
 const TOOL_DEFINITIONS = [
+  ...CONTENT_TOOL_DEFINITIONS,
   { name:"search_tmdb_movies", description:"Search TMDB movies by title. Returns TMDB metadata; its score is not IMDb.", inputSchema:{type:"object",properties:{query:{type:"string",minLength:1,maxLength:200},language:{type:"string",default:"fa-IR"},year:{type:"integer",minimum:1870,maximum:2100},page:{type:"integer",minimum:1,maximum:500}},required:["query"],additionalProperties:false} },
   { name:"discover_tmdb_movies", description:"Discover movies using year, genres, vote score/count and sort filters.", inputSchema:{type:"object",properties:{year:{type:"integer",minimum:1870,maximum:2100},with_genres:{type:"string",maxLength:100},vote_average_gte:{type:"number",minimum:0,maximum:10},vote_count_gte:{type:"integer",minimum:0},sort_by:{type:"string",enum:["popularity.desc","vote_average.desc","primary_release_date.desc","revenue.desc"]},language:{type:"string",default:"fa-IR"},page:{type:"integer",minimum:1,maximum:500}},additionalProperties:false} },
   { name:"get_tmdb_movie", description:"Get TMDB movie details and external identifiers.", inputSchema:{type:"object",properties:{movie_id:{type:"integer",minimum:1},language:{type:"string",default:"fa-IR"}},required:["movie_id"],additionalProperties:false} },
@@ -19,6 +21,13 @@ function rpc(id, result) { return json({jsonrpc:"2.0",id,result}); }
 function rpcError(id, code, message) { return json({jsonrpc:"2.0",id,error:{code,message}}); }
 function textResult(data) { return {content:[{type:"text",text:JSON.stringify(data)}],structuredContent:data}; }
 function validInt(value,min,max) { return Number.isInteger(value)&&value>=min&&value<=max; }
+function toolAvailable(name,scopes) {
+  const read=["get_content_overview","list_library_films","get_library_film","find_library_duplicates","search_movie_library"];
+  if(read.includes(name)) return scopes.includes("library.read");
+  if(name==="create_library_film"||name==="update_library_film") return scopes.includes("content.write");
+  if(name==="delete_library_film") return scopes.includes("content.delete");
+  return scopes.includes("tmdb.read");
+}
 
 async function authenticateMcp(request, env) {
   const match=(request.headers.get("Authorization")||"").match(/^Bearer\s+(mcp_[A-Za-z0-9_-]{40,100})$/);
@@ -33,6 +42,7 @@ async function authenticateMcp(request, env) {
 }
 
 async function callTool(name,args,env,scopes) {
+  if (CONTENT_TOOL_DEFINITIONS.some(tool => tool.name === name)) return callContentTool(name,args,env,scopes);
   const language=typeof args.language==="string"?args.language.slice(0,20):"fa-IR";
   let result;
   if(name==="search_movie_library") {
@@ -86,11 +96,11 @@ async function handleRpc(message,env,auth) {
   if(typeof method!=="string") return rpcError(id,-32600,"Invalid Request");
   if(method==="notifications/initialized"||method==="notifications/cancelled") return new Response(null,{status:202});
   if(method==="ping") return rpc(id,{});
-  if(method==="initialize") return rpc(id,{protocolVersion:PROTOCOL_VERSION,capabilities:{tools:{listChanged:false}},serverInfo:{name:"movie-library-tmdb",version:"1.0.0"},instructions:"Read-only tools for TMDB discovery and the public Movie Library. TMDB vote_average is not IMDb rating. No write or import tools are exposed."});
-  if(method==="tools/list") return rpc(id,{tools:TOOL_DEFINITIONS});
+  if(method==="initialize") return rpc(id,{protocolVersion:PROTOCOL_VERSION,capabilities:{tools:{listChanged:false}},serverInfo:{name:"movie-library-tmdb",version:"1.0.0"},instructions:"Tools for TMDB research and editorial management of the Movie Library. Library writes require the content.write scope; permanent deletion requires content.delete. TMDB vote_average is not IMDb rating. Editorial selection rules are not database validation rules."});
+  if(method==="tools/list") return rpc(id,{tools:TOOL_DEFINITIONS.filter(tool=>toolAvailable(tool.name,auth.scopes))});
   if(method==="tools/call") {
     const params=message.params||{},name=params.name,args=params.arguments||{};
-    if(!TOOL_DEFINITIONS.some(t=>t.name===name)) return rpcError(id,-32602,"Unknown tool");
+    if(!TOOL_DEFINITIONS.some(t=>t.name===name) || !toolAvailable(name,auth.scopes)) return rpcError(id,-32602,"Unknown tool or insufficient scope");
     try { return rpc(id,await callTool(name,args,env,auth.scopes)); }
     catch(error) { return rpc(id,{...textResult({error:error.message}),isError:true}); }
   }
@@ -130,7 +140,10 @@ async function integrationTokensHandler(request,env) {
     const body=await request.json().catch(()=>null),name=String(body?.name||"").trim().slice(0,80);
     const days=Number(body?.expiresInDays??90);
     if(name.length<2||!Number.isInteger(days)||days<1||days>365) return json({error:"نام یا مدت اعتبار معتبر نیست."},400,{"cache-control":"no-store"});
-    const scopes=["tmdb.read","library.read"];
+    const requestedScopes=Array.isArray(body?.scopes)?body.scopes:["tmdb.read","library.read","content.write"];
+    const allowedScopes=["tmdb.read","library.read","content.write","content.delete"];
+    const scopes=[...new Set(requestedScopes)];
+    if(!scopes.length||scopes.some(scope=>!allowedScopes.includes(scope))) return json({error:"مجوزهای اتصال معتبر نیستند."},400,{"cache-control":"no-store"});
     const token="mcp_"+randomToken()+randomToken();
     const created=await env.DB.prepare("INSERT INTO mcp_access_tokens(name,token_hash,scopes,expires_at,created_at) VALUES(?,?,?,?,?)").bind(name,await hash(token),JSON.stringify(scopes),now+days*86400,now).run();
     await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("mcp_token_created:"+created.meta.last_row_id).run();

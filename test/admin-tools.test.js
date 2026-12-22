@@ -20,10 +20,10 @@ test("bulk import accepts editorially low IMDb scores and flexible cast size", (
   assert.equal(validateImportFilm({ ...film, imdb_rating: 7.555, actors: ["A","B","C","D","E"] }), null);
 });
 
-test("bulk import rejects invalid required fields and primary romance genre", () => {
+test("bulk import rejects invalid required fields but allows editorially excluded film types", () => {
   assert.match(validateImportFilm({ ...film, title_original: "" }), /عنوان/);
-  assert.match(validateImportFilm({ ...film, genres: ["عاشقانه"] }), /عاشقانه/);
-  assert.match(validateImportFilm({ ...film, is_animation: true }), /انیمیشنی/);
+  assert.equal(validateImportFilm({ ...film, genres: ["عاشقانه"] }), null);
+  assert.equal(validateImportFilm({ ...film, is_animation: true }), null);
 });
 
 test("bulk import validates optional links and awards", () => {

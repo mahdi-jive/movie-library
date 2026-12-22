@@ -377,9 +377,7 @@ async function api(request, env, url) {
     if(tmdbId!==null&&(!Number.isSafeInteger(tmdbId)||tmdbId<=0))return json({error:"شناسه TMDB معتبر نیست."},400);
     if(tmdbVoteAverage!==null&&(!Number.isFinite(tmdbVoteAverage)||tmdbVoteAverage<0||tmdbVoteAverage>10))return json({error:"امتیاز TMDB معتبر نیست."},400);
     if(tmdbVoteCount!==null&&(!Number.isSafeInteger(tmdbVoteCount)||tmdbVoteCount<0))return json({error:"تعداد رأی TMDB معتبر نیست."},400);
-    if(b.is_animation===true) return json({error:"ثبت فیلم انیمیشنی مجاز نیست."},400);
     if(!genres.length||norm(genres[0])!==norm(primary)) return json({error:"حداقل یک ژانر لازم است و ژانر اول باید ژانر اصلی باشد."},400);
-    if(["romance","romantic","عاشقانه"].includes(norm(primary))) return json({error:"ژانر اصلی عاشقانه قابل قبول نیست."},400);
     if(links===null) return json({error:"هر لینک باید عنوان، کیفیت، نشانی معتبر و نوع صوت داشته باشد."},400);
     if(awards===null)return json({error:"اطلاعات جوایز معتبر نیست؛ نام و سال جایزه الزامی است."},400);
     if(b.imdb_url) { try { const u=new URL(b.imdb_url); if(u.protocol!=="https:"||u.hostname!=="www.imdb.com"||!/^\/title\/tt[0-9]+\/?$/.test(u.pathname)) throw new Error("invalid"); } catch { return json({error:"لینک IMDb معتبر نیست."},400); } }
@@ -403,7 +401,6 @@ async function api(request, env, url) {
     const genres=uniqueNames(b.genres),actors=uniqueNames(b.actors),primary=String(b.primary_genre||genres[0]||"").trim(),links=b.links===undefined?undefined:normalizeLinks(b.links),awards=b.awards===undefined?undefined:normalizeAwards(b.awards);
     const fieldError=validateFilmFields(b);if(fieldError)return json({error:fieldError},400);
     if(!genres.length||norm(genres[0])!==norm(primary))return json({error:"حداقل یک ژانر لازم است و ژانر اول باید ژانر اصلی باشد."},400);
-    if(["romance","romantic","عاشقانه"].includes(norm(primary)))return json({error:"ژانر اصلی عاشقانه قابل قبول نیست."},400);
     if(awards===null)return json({error:"اطلاعات جوایز معتبر نیست؛ نام و سال جایزه الزامی است."},400);if(links===null)return json({error:"هر لینک باید عنوان، کیفیت، نشانی معتبر و نوع صوت داشته باشد."},400);
     if(b.imdb_url){try{const u=new URL(b.imdb_url);if(u.protocol!=="https:"||u.hostname!=="www.imdb.com"||!/^\/title\/tt[0-9]+\/?$/.test(u.pathname))throw new Error("invalid")}catch{return json({error:"لینک IMDb معتبر نیست."},400)}}
     const existing=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(id).first();if(!existing)return json({error:"فیلم پیدا نشد."},404);

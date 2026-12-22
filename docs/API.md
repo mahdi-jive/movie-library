@@ -137,18 +137,18 @@ curl -X POST 'https://movie-library.buildordev.workers.dev/api/v1/films' \
 - استفاده از TMDB نیازمند رعایت attribution و شرایط مجوز آن است. در صورت تجاری شدن محصول، وضعیت مجوز باید مستقیماً با TMDB بررسی شود.
 
 
-## اتصال دستیارها از طریق MCP (فاز فقط‌خواندنی)
+## اتصال دستیارها از طریق MCP (گردش‌کار تولید و نگهداری محتوا)
 
 سرور MCP با Streamable HTTP در مسیر `POST /mcp` در دسترس است. نسخه پروتکل فعلی `2025-03-26` است و ابزارها از طریق JSON-RPC `initialize`، `tools/list` و `tools/call` ارائه می‌شوند.
 
 ### ساخت اعتبارنامه اتصال
-مدیر واردشده با مجوز `users.roles.manage` می‌تواند از مسیر `POST /api/admin/integrations/tokens` یک توکن مستقل بسازد. بدنه نمونه: `{"name":"Personal assistant","expiresInDays":90}`. توکن فقط در پاسخ ایجاد نمایش داده می‌شود؛ مقدار خام آن ذخیره نمی‌شود. توکن‌ها حداکثر ۳۶۵ روز اعتبار دارند و فقط scopeهای خواندنی `tmdb.read` و `library.read` دریافت می‌کنند.
+مدیر واردشده با مجوز `users.roles.manage` می‌تواند از مسیر `POST /api/admin/integrations/tokens` یک توکن مستقل بسازد. بدنه نمونه: `{"name":"Content assistant","expiresInDays":90}`. توکن فقط در پاسخ ایجاد نمایش داده می‌شود؛ مقدار خام آن ذخیره نمی‌شود. توکن‌ها حداکثر ۳۶۵ روز اعتبار دارند. scopeهای پیش‌فرض توکن جدید `tmdb.read`، `library.read` و `content.write` هستند. برای حذف دائمی باید scope جداگانه `content.delete` را صریحاً در بدنه درخواست ارسال کرد.
 
 - `GET /api/admin/integrations/tokens`: فهرست توکن‌ها بدون مقدار محرمانه.
 - `DELETE /api/admin/integrations/tokens/{id}`: لغو فوری توکن.
 - `POST /mcp`: درخواست‌های MCP با هدر `Authorization: Bearer mcp_...`.
 
-هر توکن محدودیت ۶۰ درخواست در دقیقه دارد. endpoint هیچ ابزار نوشتن، حذف یا import ارائه نمی‌کند. توکن مستقل MCP به مجوزهای مدیریتی و API tokenهای موجود دسترسی پیدا نمی‌کند.
+هر توکن محدودیت ۶۰ درخواست در دقیقه دارد. ابزارهای MCP براساس scope همان توکن در `tools/list` نمایش داده می‌شوند. توکن مستقل MCP به نشست مدیر و API tokenهای موجود دسترسی پیدا نمی‌کند.
 
 
 ### مدیریت از داخل پنل
@@ -160,6 +160,12 @@ curl -X POST 'https://movie-library.buildordev.workers.dev/api/v1/films' \
 - درخواست‌های تغییردهنده به Origin هم‌دامنه محدود شده‌اند و پاسخ‌های حاوی اطلاعات اتصال با `Cache-Control: no-store` ارسال می‌شوند.
 
 ### ابزارهای MCP
-`search_tmdb_movies`, `discover_tmdb_movies`, `get_tmdb_movie`, `get_tmdb_movie_credits`, `get_tmdb_movie_images`, `get_tmdb_recommendations`, `get_tmdb_similar_movies`, `get_trending_tmdb_movies`, `search_movie_library`.
+
+- **پژوهش TMDB (`tmdb.read`):** `search_tmdb_movies`, `discover_tmdb_movies`, `get_tmdb_movie`, `get_tmdb_movie_credits`, `get_tmdb_movie_images`, `get_tmdb_recommendations`, `get_tmdb_similar_movies`, `get_trending_tmdb_movies`.
+- **خواندن و بررسی کتابخانه (`library.read`):** `search_movie_library`, `get_content_overview`, `list_library_films`, `get_library_film`, `find_library_duplicates`. این ابزارها برای صفحه‌بندی، پیدا کردن فیلدهای ناقص، مرور پوشش سال‌ها و بررسی تکراری‌ها طراحی شده‌اند.
+- **تولید و اصلاح محتوا (`content.write`):** `create_library_film` و `update_library_film`. ویرایش فقط فیلدهای ارسالی را تغییر می‌دهد؛ فیلدها و مجموعه‌های ارسال‌نشده حفظ می‌شوند. قبل از ثبت، `find_library_duplicates` را اجرا کن. در صورت برخورد شناسه TMDB یا عنوان اصلی و سال، ابزار به‌جای ثبت تکراری، تعارض و شناسه رکورد موجود را برمی‌گرداند.
+- **حذف دائمی (`content.delete`):** `delete_library_film` علاوه بر scope مستقل، شناسه فیلم و عنوان اصلی برای تأیید تطبیق می‌خواهد. این مجوز به‌صورت پیش‌فرض صادر نمی‌شود.
+
+قواعد انتخاب محتوای تحریریه‌ای مانند غیرانیمیشن بودن، غیرهندی بودن، عاشقانه نبودن، حداقل امتیاز ۷ و تعداد محدود بازیگران، محدودیت API یا دیتابیس نیستند؛ این‌ها فقط هنگام تهیه فهرست‌های پیشنهادی اعمال می‌شوند.
 
 امتیازهای TMDB و IMDb در پاسخ‌ها جدا هستند. خروجی TMDB داده خارجی است و وضعیت دوبله فارسی از آن استنباط نمی‌شود. برای استفاده از داده TMDB باید attribution آن رعایت شود.
