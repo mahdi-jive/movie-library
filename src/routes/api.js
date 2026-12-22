@@ -110,6 +110,42 @@ async function api(request, env, url) {
   const adminResponse = await adminTools(request,env,url,user);
   if(adminResponse) return adminResponse;
 
+  if(url.pathname==="/api/watchlist" && request.method==="GET"){
+    if(!user)return json({error:"برای مشاهده فهرست شخصی وارد حساب کاربری شوید."},401);
+    const rows=await env.DB.prepare(`
+      SELECT f.*,d.name AS director,w.status AS watchlist_status,w.created_at AS added_at,w.updated_at AS status_updated_at
+      FROM user_watchlist w JOIN films f ON f.id=w.film_id
+      LEFT JOIN directors d ON d.id=f.director_id
+      WHERE w.user_id=?
+      ORDER BY w.updated_at DESC,w.film_id DESC
+      LIMIT 200
+    `).bind(user.id).all();
+    return json({items:await hydrateFilmList(env.DB,rows.results||[])});
+  }
+  const watchlistPath=url.pathname.match(/^\\/api\\/watchlist\\/(\\d+)$/);
+  if(watchlistPath && ["GET","PUT","DELETE"].includes(request.method)){
+    if(!user)return json({error:"برای مدیریت فهرست شخصی وارد حساب کاربری شوید."},401);
+    const filmId=Number(watchlistPath[1]);
+    if(!Number.isSafeInteger(filmId)||filmId<1)return json({error:"شناسه فیلم معتبر نیست."},400);
+    const film=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(filmId).first();
+    if(!film)return json({error:"فیلم پیدا نشد."},404);
+    if(request.method==="GET"){
+      const saved=await env.DB.prepare("SELECT status,created_at,updated_at FROM user_watchlist WHERE user_id=? AND film_id=?").bind(user.id,filmId).first();
+      return json({saved:!!saved,status:saved?.status||null,added_at:saved?.created_at||null,updated_at:saved?.updated_at||null});
+    }
+    if(request.method==="DELETE"){
+      await env.DB.prepare("DELETE FROM user_watchlist WHERE user_id=? AND film_id=?").bind(user.id,filmId).run();
+      return json({ok:true,saved:false});
+    }
+    const body=await request.json().catch(()=>null);
+    const status=body?.status||"planned";
+    if(!["planned","watching","watched"].includes(status))return json({error:"وضعیت تماشا معتبر نیست."},400);
+    await env.DB.prepare(`
+      INSERT INTO user_watchlist(user_id,film_id,status) VALUES(?,?,?)
+      ON CONFLICT(user_id,film_id) DO UPDATE SET status=excluded.status,updated_at=CURRENT_TIMESTAMP
+    `).bind(user.id,filmId,status).run();
+    return json({ok:true,saved:true,status});
+  }
   if(url.pathname==="/api/v1/discovery/moods" && request.method==="GET"){
     const mood=url.searchParams.get("mood")||"mind";
     const moods={
