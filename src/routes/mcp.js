@@ -21,6 +21,13 @@ function rpc(id, result) { return json({jsonrpc:"2.0",id,result}); }
 function rpcError(id, code, message) { return json({jsonrpc:"2.0",id,error:{code,message}}); }
 function textResult(data) { return {content:[{type:"text",text:JSON.stringify(data)}],structuredContent:data}; }
 function validInt(value,min,max) { return Number.isInteger(value)&&value>=min&&value<=max; }
+function toolAvailable(name,scopes) {
+  const read=["get_content_overview","list_library_films","get_library_film","find_library_duplicates","search_movie_library"];
+  if(read.includes(name)) return scopes.includes("library.read");
+  if(name==="create_library_film"||name==="update_library_film") return scopes.includes("content.write");
+  if(name==="delete_library_film") return scopes.includes("content.delete");
+  return scopes.includes("tmdb.read");
+}
 
 async function authenticateMcp(request, env) {
   const match=(request.headers.get("Authorization")||"").match(/^Bearer\s+(mcp_[A-Za-z0-9_-]{40,100})$/);
@@ -90,10 +97,10 @@ async function handleRpc(message,env,auth) {
   if(method==="notifications/initialized"||method==="notifications/cancelled") return new Response(null,{status:202});
   if(method==="ping") return rpc(id,{});
   if(method==="initialize") return rpc(id,{protocolVersion:PROTOCOL_VERSION,capabilities:{tools:{listChanged:false}},serverInfo:{name:"movie-library-tmdb",version:"1.0.0"},instructions:"Tools for TMDB research and editorial management of the Movie Library. Library writes require the content.write scope; permanent deletion requires content.delete. TMDB vote_average is not IMDb rating. Editorial selection rules are not database validation rules."});
-  if(method==="tools/list") return rpc(id,{tools:TOOL_DEFINITIONS});
+  if(method==="tools/list") return rpc(id,{tools:TOOL_DEFINITIONS.filter(tool=>toolAvailable(tool.name,auth.scopes))});
   if(method==="tools/call") {
     const params=message.params||{},name=params.name,args=params.arguments||{};
-    if(!TOOL_DEFINITIONS.some(t=>t.name===name)) return rpcError(id,-32602,"Unknown tool");
+    if(!TOOL_DEFINITIONS.some(t=>t.name===name) || !toolAvailable(name,auth.scopes)) return rpcError(id,-32602,"Unknown tool or insufficient scope");
     try { return rpc(id,await callTool(name,args,env,auth.scopes)); }
     catch(error) { return rpc(id,{...textResult({error:error.message}),isError:true}); }
   }
