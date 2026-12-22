@@ -68,3 +68,40 @@
  .admin-layout.sidebar-collapsed .navitem{justify-content:flex-start;padding:11px 12px}
 }
 @media(max-width:560px){.admin-title-main{min-width:0}.admin-title{gap:8px}.admin-title h2{font-size:16px}}
+
+
+/* Admin navigation corrective layout */
+.admin-layout{grid-template-columns:248px minmax(0,1fr);gap:22px}
+.admin-layout>.side{display:flex;flex-direction:column;align-items:stretch;gap:0;min-width:0}
+.admin-layout .nav-group{display:flex;flex-direction:column;min-width:0}
+.admin-layout .nav-submenu{display:none;padding:4px 42px 8px 8px}
+.admin-layout .nav-group.expanded .nav-submenu{display:grid}
+.admin-layout .nav-group>.navitem{width:100%;white-space:normal}
+.admin-layout .nav-subitem{width:100%;text-align:right}
+.admin-layout .navitem[aria-expanded="true"] .nav-chevron{transform:rotate(180deg)}
+.admin-layout .nav-chevron{transition:transform .18s ease}
+.admin-layout .navitem.active{font-weight:700}
+.admin-layout .side-brand{flex:none}
+.admin-layout .admin-main{min-width:0;width:100%}
+@media(max-width:850px){
+ .admin-layout>.side{
+  display:flex;flex-direction:column;align-items:stretch;gap:0;
+  overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
+  width:min(300px,86vw);max-width:calc(100vw - 42px);
+  padding:16px 13px calc(20px + env(safe-area-inset-bottom));
+ }
+ .admin-layout .navitem{display:flex;width:100%;min-height:46px;white-space:normal;flex:none}
+ .admin-layout .nav-group{display:flex;flex-direction:column;width:100%}
+ .admin-layout .nav-submenu{padding-right:42px}
+ .admin-layout .side-brand{width:100%}
+ .admin-layout .admin-main{width:100%;min-width:0}
+ .admin-layout.sidebar-collapsed>.side .side-brand>div,
+ .admin-layout.sidebar-collapsed>.side .side-section-label,
+ .admin-layout.sidebar-collapsed>.side .nav-label,
+ .admin-layout.sidebar-collapsed>.side .nav-chevron,
+ .admin-layout.sidebar-collapsed>.side .nav-submenu{display:initial}
+ .admin-layout.sidebar-collapsed>.side .navitem{justify-content:flex-start;padding:11px 12px}
+}
+@media(min-width:851px){
+ .admin-layout .side{display:flex;flex-direction:column;align-items:stretch}
+}
