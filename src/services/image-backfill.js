@@ -1,6 +1,7 @@
 import { tmdbRequest } from "./tmdb.js";
 
 const BATCH_SIZE = 8;
+const MAX_CONCURRENCY = 3;
 const MAX_IMAGE_BYTES = 1_800_000;
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
@@ -36,6 +37,24 @@ async function downloadImage(path, width) {
   }
 }
 
+async function mapWithConcurrency(items, concurrency, callback) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  async function worker() {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= items.length) return;
+      results[index] = await callback(items[index]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()));
+  return results;
+}
+
+async function recordDeferred(db, filmId, reason) {
+  await db.prepare("UPDATE film_image_backfill SET last_error=?,updated_at=CURRENT_TIMESTAMP WHERE film_id=? AND status='pending'")
+    .bind(String(reason || "دریافت تصویر موقتاً به تعویق افتاد.").slice(0, 300), filmId).run();
+}
 async function setQueueStatus(db, filmId, status, error = null) {
   await db.prepare("UPDATE film_image_backfill SET status=?,attempts=attempts+1,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE film_id=?")
     .bind(status, error ? String(error).slice(0, 300) : null, filmId).run();
@@ -51,7 +70,10 @@ async function processFilm(env, film) {
     page: 1
   });
   if (!search.ok) {
-    if ([429, 502, 503].includes(search.status)) return "deferred";
+    if ([429, 502, 503].includes(search.status)) {
+      await recordDeferred(db, film.id, search.error);
+      return "deferred";
+    }
     await setQueueStatus(db, film.id, "failed", search.error);
     return "failed";
   }
@@ -67,7 +89,10 @@ async function processFilm(env, film) {
     downloadImage(match.poster_path, "w500"),
     downloadImage(match.backdrop_path, "w780")
   ]);
-  if ([429, 502, 503].includes(externalIds.status)) return "deferred";
+  if ([429, 502, 503].includes(externalIds.status)) {
+    await recordDeferred(db, film.id, externalIds.error);
+    return "deferred";
+  }
 
   const imdbId = externalIds.ok && /^tt\d+$/.test(externalIds.data?.imdb_id || "")
     ? externalIds.data.imdb_id
@@ -110,7 +135,7 @@ export async function runFilmImageBackfill(env) {
   ).bind(BATCH_SIZE).all();
   if (!results.length) return { processed: 0, remaining: 0 };
 
-  const outcomes = await Promise.all(results.map(film => processFilm(env, film)));
+  const outcomes = await mapWithConcurrency(results, MAX_CONCURRENCY, film => processFilm(env, film));
   const remaining = await env.DB.prepare("SELECT COUNT(*) AS count FROM film_image_backfill WHERE status='pending'").first();
   return {
     processed: outcomes.filter(x => x !== "deferred").length,
@@ -119,5 +144,23 @@ export async function runFilmImageBackfill(env) {
     failed: outcomes.filter(x => x === "failed").length,
     deferred: outcomes.filter(x => x === "deferred").length,
     remaining: Number(remaining?.count || 0)
+  };
+}
+
+export async function getFilmImageBackfillStatus(env) {
+  if (!env?.DB) return { total: 0, done: 0, pending: 0, not_found: 0, failed: 0, missing_images: 0 };
+  const [total, queue, missing] = await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) AS count FROM films").first(),
+    env.DB.prepare("SELECT status,COUNT(*) AS count FROM film_image_backfill GROUP BY status").all(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM films f WHERE NOT EXISTS (SELECT 1 FROM film_images i WHERE i.film_id=f.id)").first()
+  ]);
+  const counts = Object.fromEntries((queue.results || []).map(row => [row.status, Number(row.count || 0)]));
+  return {
+    total: Number(total?.count || 0),
+    done: counts.done || 0,
+    pending: counts.pending || 0,
+    not_found: counts.not_found || 0,
+    failed: counts.failed || 0,
+    missing_images: Number(missing?.count || 0)
   };
 }
