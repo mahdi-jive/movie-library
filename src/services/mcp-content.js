@@ -65,7 +65,7 @@ async function listFilms(db, args) {
   const pageSize = Number.isInteger(args.page_size) ? args.page_size : 25;
   const q = String(args.query||"").trim().slice(0,200);
   const conditions = [], binds = [];
-  if (q) { conditions.push("(f.title_fa LIKE ? OR f.title_original LIKE ? OR COALESCE(d.name,'') LIKE ?)"); const like="%"+q+"%"; binds.push(like,like,like); }
+  if (q) { conditions.push("(f.title_fa LIKE ? OR f.title_original LIKE ? OR COALESCE(d.name,'') LIKE ? OR EXISTS(SELECT 1 FROM film_actors fa JOIN actors a ON a.id=fa.actor_id WHERE fa.film_id=f.id AND a.name LIKE ?) OR EXISTS(SELECT 1 FROM film_genres fg JOIN genres g ON g.id=fg.genre_id WHERE fg.film_id=f.id AND g.name LIKE ?) OR COALESCE(f.imdb_url,'') LIKE ?)"); const like="%"+q+"%"; binds.push(like,like,like,like,like,like); }
   if (args.year) { conditions.push("f.release_year=?"); binds.push(args.year); }
   if (args.year_from) { conditions.push("f.release_year>=?"); binds.push(args.year_from); }
   if (args.year_to) { conditions.push("f.release_year<=?"); binds.push(args.year_to); }
