@@ -30,6 +30,14 @@ function activateAdminTab(tab,push=false){
  if(!adminTabs.includes(tab))tab='films';
  const layout=document.querySelector('.admin-layout');
  document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));
+ const filmGroup=document.querySelector('[data-nav-group="films"]');
+ if(filmGroup){
+  const groupActive=tab==='films'||tab==='tmdb';
+  filmGroup.classList.toggle('expanded',groupActive);
+  const parent=filmGroup.querySelector('[data-nav-parent="films"]');
+  parent?.classList.toggle('active',groupActive);
+  parent?.setAttribute('aria-expanded',String(groupActive));
+ }
  const dashboard=tab==='overview',films=tab==='films',tmdbTab=tab==='tmdb',comments=tab==='comments',dataTab=tab==='data',qualityTab=tab==='quality',settingsTab=tab==='settings';
  $('#overview').classList.toggle('hidden',!dashboard);$('#film-management').classList.toggle('hidden',!films);$('#comment-management').classList.toggle('hidden',!comments);
  $('#admin-tools').classList.toggle('hidden',!(tmdbTab||dataTab||qualityTab||settingsTab));
