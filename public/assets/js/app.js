@@ -48,7 +48,7 @@ function activateAdminTab(tab,push=false){
  layout.classList.remove('sidebar-open');if(dashboard)loadStats();if(comments)loadAdminComments();if(dataTab)loadEntities();if(qualityTab)loadQuality();if(settingsTab)loadSiteSettings();
 }
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>activateAdminTab(b.dataset.tab,true)));
-$('#sidebar-collapse').onclick=()=>document.querySelector('.admin-layout').classList.toggle('sidebar-collapsed');
+$('#sidebar-collapse').onclick=()=>{const layout=document.querySelector('.admin-layout');if(window.matchMedia('(max-width: 850px)').matches){layout.classList.remove('sidebar-open');}else{layout.classList.toggle('sidebar-collapsed');}};
 $('#sidebar-open').onclick=()=>document.querySelector('.admin-layout').classList.add('sidebar-open');
 $('#sidebar-backdrop').onclick=()=>document.querySelector('.admin-layout').classList.remove('sidebar-open');
 let publicPage=1,publicPageSize=20,publicTotalPages=1;
