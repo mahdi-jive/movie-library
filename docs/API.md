@@ -135,3 +135,22 @@ curl -X POST 'https://movie-library.buildordev.workers.dev/api/v1/films' \
 - شناسه TMDB در `tmdb_id` ذخیره و با ایندکس یکتا از اتصال یک فیلم محلی به چند رکورد TMDB جلوگیری می‌شود.
 - پاسخ‌های خواندنی TMDB در Cache API برای ۵ دقیقه cache می‌شوند؛ خطای TMDB نباید صفحات عمومی کتابخانه را از کار بیندازد.
 - استفاده از TMDB نیازمند رعایت attribution و شرایط مجوز آن است. در صورت تجاری شدن محصول، وضعیت مجوز باید مستقیماً با TMDB بررسی شود.
+
+
+## اتصال دستیارها از طریق MCP (فاز فقط‌خواندنی)
+
+سرور MCP با Streamable HTTP در مسیر `POST /mcp` در دسترس است. نسخه پروتکل فعلی `2025-03-26` است و ابزارها از طریق JSON-RPC `initialize`، `tools/list` و `tools/call` ارائه می‌شوند.
+
+### ساخت اعتبارنامه اتصال
+مدیر واردشده با مجوز `users.roles.manage` می‌تواند از مسیر `POST /api/admin/integrations/tokens` یک توکن مستقل بسازد. بدنه نمونه: `{"name":"Personal assistant","expiresInDays":90}`. توکن فقط در پاسخ ایجاد نمایش داده می‌شود؛ مقدار خام آن ذخیره نمی‌شود. توکن‌ها حداکثر ۳۶۵ روز اعتبار دارند و فقط scopeهای خواندنی `tmdb.read` و `library.read` دریافت می‌کنند.
+
+- `GET /api/admin/integrations/tokens`: فهرست توکن‌ها بدون مقدار محرمانه.
+- `DELETE /api/admin/integrations/tokens/{id}`: لغو فوری توکن.
+- `POST /mcp`: درخواست‌های MCP با هدر `Authorization: Bearer mcp_...`.
+
+هر توکن محدودیت ۶۰ درخواست در دقیقه دارد. endpoint هیچ ابزار نوشتن، حذف یا import ارائه نمی‌کند. توکن مستقل MCP به مجوزهای مدیریتی و API tokenهای موجود دسترسی پیدا نمی‌کند.
+
+### ابزارهای MCP
+`search_tmdb_movies`, `discover_tmdb_movies`, `get_tmdb_movie`, `get_tmdb_movie_credits`, `get_tmdb_movie_images`, `get_tmdb_recommendations`, `get_tmdb_similar_movies`, `get_trending_tmdb_movies`, `search_movie_library`.
+
+امتیازهای TMDB و IMDb در پاسخ‌ها جدا هستند. خروجی TMDB داده خارجی است و وضعیت دوبله فارسی از آن استنباط نمی‌شود. برای استفاده از داده TMDB باید attribution آن رعایت شود.
