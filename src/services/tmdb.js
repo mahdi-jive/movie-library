@@ -1,15 +1,20 @@
 const API_BASE = "https://api.themoviedb.org/3";
 const CACHE_TTL_SECONDS = 300;
 
-function credentials(env) {
+async function credentials(env) {
+  let savedToken = "";
+  try {
+    const row = await env.DB.prepare("SELECT value FROM app_settings WHERE key='tmdb_access_token'").first();
+    savedToken = String(row?.value || "").trim();
+  } catch {}
   return {
-    accessToken: String(env.TMDB_ACCESS_TOKEN || "").trim(),
+    accessToken: savedToken || String(env.TMDB_ACCESS_TOKEN || "").trim(),
     apiKey: String(env.TMDB_API_KEY || "").trim()
   };
 }
 
 async function tmdbRequest(env, endpoint, params = {}) {
-  const auth = credentials(env);
+  const auth = await credentials(env);
   if (!auth.accessToken && !auth.apiKey) return { ok: false, status: 503, error: "اعتبارنامه TMDB روی Worker تنظیم نشده است." };
 
   const url = new URL(API_BASE + endpoint);
