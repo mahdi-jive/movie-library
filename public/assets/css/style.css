@@ -204,3 +204,7 @@
 
 /* Personal watchlist controls */
 .watchlist-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0 18px;padding:12px;border:1px solid var(--border,#293449);border-radius:12px}.watchlist-actions label{margin-inline-end:4px}.watchlist-actions .field{max-width:190px}.watchlist-actions .section-help{margin:0}
+
+
+/* Movie DNA factual profile */
+.movie-dna{margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,var(--paper),var(--soft))}.movie-dna-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.movie-dna-heading h3{margin:0 0 4px}.movie-dna-heading .section-help{margin:0}.movie-dna-mark{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;border-radius:13px;background:var(--soft);color:var(--brand);font-weight:900;letter-spacing:1px}.movie-dna-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:9px}.movie-dna-fact{min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:var(--paper)}.movie-dna-fact span{display:block;color:var(--muted);font-size:11px;margin-bottom:4px}.movie-dna-fact strong{display:block;font-size:13px;overflow-wrap:anywhere;line-height:1.8}@media(max-width:520px){.movie-dna{padding:12px}.movie-dna-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.movie-dna-fact{padding:9px}}
