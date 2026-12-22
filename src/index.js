@@ -56,7 +56,9 @@ export default {
     }
     if (url.pathname === "/openapi.json" && request.method === "GET") return json(OPENAPI);
     if (url.pathname.startsWith("/media/") && request.method === "GET") {
-      if (!env.IMAGES) return new Response("Image storage unavailable", { status: 503 });
+      const cache = caches.default;
+      const cached = await cache.match(request);
+      if (cached) return cached;
       let key;
       try {
         key = decodeURIComponent(url.pathname.slice("/media/".length));
@@ -64,14 +66,17 @@ export default {
         return new Response("Not found", { status: 404 });
       }
       if (!key || key.includes("..") || key.startsWith("/")) return new Response("Not found", { status: 404 });
-      const object = await env.IMAGES.get(key);
-      if (!object) return new Response("Not found", { status: 404 });
-      const headers = new Headers();
-      object.writeHttpMetadata(headers);
-      headers.set("etag", object.httpEtag);
-      headers.set("x-content-type-options", "nosniff");
-      headers.set("cache-control", "public, max-age=31536000, immutable");
-      return new Response(object.body, { headers });
+      const image = await env.DB.prepare("SELECT b.data,i.mime_type,i.size_bytes FROM film_image_blobs b JOIN film_images i ON i.object_key=b.object_key WHERE b.object_key=?").bind(key).first();
+      if (!image) return new Response("Not found", { status: 404 });
+      const response = new Response(image.data, { headers: {
+        "content-type": image.mime_type,
+        "content-length": String(image.size_bytes),
+        "etag": '"'+key+'"',
+        "x-content-type-options": "nosniff",
+        "cache-control": "public, max-age=31536000, immutable"
+      }});
+      await cache.put(request, response.clone());
+      return response;
     }
     if (url.pathname.startsWith("/api/")) {
       try { return await api(request, env, url); }

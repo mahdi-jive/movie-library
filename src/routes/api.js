@@ -3,6 +3,7 @@ import { adminTools } from "./admin-tools.js";
 import { json, norm } from "../lib/http.js";
 import { resolveNamedId, normalizeLinks, replaceFilmLinks, normalizeAwards, resolveAwardCategory, replaceFilmAwards, validImdbRating, validReleaseYear, validText, validYearValue, validateFilmFields, uniqueNames } from "../domain/film.js";
 import { hash, currentUser, authenticatedUser, can, cookieValue, randomToken, authFailure } from "../services/auth.js";
+import { fetchRemoteImage } from "../lib/remote-image.js";
 
 async function hydrateFilmList(db, films, includeLinks=false) {
   if (!films.length) return [];
@@ -210,28 +211,40 @@ async function api(request, env, url) {
     try{await replaceFilmLinks(env.DB,filmId,links);await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(filmId,"links_updated:by:"+user.id).run();return json({ok:true,count:links.length});}
     catch{return json({error:"ذخیره لینک‌ها انجام نشد."},400);}
   }
+  const imageSourcePath=url.pathname.match(/^\/api\/films\/(\d+)\/images\/source$/);
+  if(imageSourcePath && request.method==="POST"){
+    if(!can(user,"films.create")&&!can(user,"films.update"))return json({error:"مجوز دریافت تصویر را ندارید."},403);
+    const filmId=Number(imageSourcePath[1]);
+    const film=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(filmId).first();
+    if(!film)return json({error:"فیلم پیدا نشد."},404);
+    const body=await request.json().catch(()=>null);
+    if(!body || typeof body.url!=="string")return json({error:"نشانی تصویر ارسال نشده است."},400);
+    try{
+      const image=await fetchRemoteImage(body.url);
+      return new Response(image.bytes,{headers:{"content-type":image.mimeType,"cache-control":"no-store","x-content-type-options":"nosniff"}});
+    }catch(error){return json({error:error.message||"دریافت تصویر ناموفق بود."},400)}
+  }
   const imagePath=url.pathname.match(/^\/api\/films\/(\d+)\/images(?:\/(\d+))?(?:\/(primary))?$/);
   if(imagePath && ["POST","DELETE","PUT","PATCH"].includes(request.method)){
     const filmId=Number(imagePath[1]),imageId=Number(imagePath[2]||0);
     if(request.method==="POST" ? (!can(user,"films.create")&&!can(user,"films.update")) : !can(user,"films.update"))return json({error:"مجوز ثبت یا ویرایش تصویر فیلم را ندارید."},403);
     const film=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(filmId).first();
     if(!film)return json({error:"فیلم پیدا نشد."},404);
-    if(!env.IMAGES)return json({error:"فضای ذخیره‌سازی تصاویر هنوز فعال نشده است."},503);
     if(request.method==="POST" && !imageId){
       const form=await request.formData().catch(()=>null),file=form?.get("file");
       if(!file || typeof file.arrayBuffer!=="function")return json({error:"فایل تصویر ارسال نشده است."},400);
-      if(file.size<1 || file.size>8388608)return json({error:"حجم تصویر باید حداکثر ۸ مگابایت باشد."},400);
+      if(file.size<1 || file.size>1800000)return json({error:"حجم تصویر بهینه‌شده باید حداکثر ۱.۸ مگابایت باشد."},400);
       const bytes=new Uint8Array(await file.slice(0,16).arrayBuffer());
-      let mime=null,ext=null;
-      if(bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff){mime="image/jpeg";ext="jpg";}
-      else if(bytes[0]===0x89&&bytes[1]===0x50&&bytes[2]===0x4e&&bytes[3]===0x47){mime="image/png";ext="png";}
-      else if(String.fromCharCode(...bytes.slice(0,4))==="RIFF"&&String.fromCharCode(...bytes.slice(8,12))==="WEBP"){mime="image/webp";ext="webp";}
-      if(!mime)return json({error:"فرمت تصویر باید JPG، PNG یا WebP باشد."},400);
+      const mime="image/webp",ext="webp";
+      if(String.fromCharCode(...bytes.slice(0,4))!=="RIFF"||String.fromCharCode(...bytes.slice(8,12))!=="WEBP"||file.type!=="image/webp")return json({error:"تصویر باید ابتدا به WebP بهینه‌شده تبدیل شود."},400);
       const objectKey="films/"+filmId+"/"+randomToken()+"."+ext;
       const current=await env.DB.prepare("SELECT COUNT(*) AS total FROM film_images WHERE film_id=?").bind(filmId).first();
-      await env.IMAGES.put(objectKey,file.stream(),{httpMetadata:{contentType:mime,cacheControl:"public, max-age=31536000, immutable"}});
-      const ins=await env.DB.prepare("INSERT INTO film_images(film_id,object_key,mime_type,size_bytes,alt_text,is_primary,sort_order) VALUES(?,?,?,?,?,?,?)").bind(filmId,objectKey,mime,file.size,String(form.get("alt_text")||"").slice(0,200),Number(current?.total||0)===0?1:0,Number(current?.total||0)).run();
-      return json({id:ins.meta.last_row_id,url:"/media/"+objectKey,is_primary:Number(current?.total||0)===0},201);
+      const imageData=new Uint8Array(await file.arrayBuffer());
+      const inserted=await env.DB.batch([
+        env.DB.prepare("INSERT INTO film_images(film_id,object_key,mime_type,size_bytes,alt_text,is_primary,sort_order) VALUES(?,?,?,?,?,?,?)").bind(filmId,objectKey,mime,file.size,String(form.get("alt_text")||"").slice(0,200),Number(current?.total||0)===0?1:0,Number(current?.total||0)),
+        env.DB.prepare("INSERT INTO film_image_blobs(object_key,data) VALUES(?,?)").bind(objectKey,imageData)
+      ]);
+      return json({id:inserted[0].meta.last_row_id,url:"/media/"+objectKey,is_primary:Number(current?.total||0)===0},201);
     }
     const existingImage=await env.DB.prepare("SELECT id,object_key FROM film_images WHERE id=? AND film_id=?").bind(imageId,filmId).first();
     if(!existingImage)return json({error:"تصویر پیدا نشد."},404);
@@ -243,7 +256,6 @@ async function api(request, env, url) {
       return json({ok:true});
     }
     if(request.method==="DELETE"){
-      await env.IMAGES.delete(existingImage.object_key);
       await env.DB.prepare("DELETE FROM film_images WHERE id=?").bind(imageId).run();
       const primary=await env.DB.prepare("SELECT id FROM film_images WHERE film_id=? ORDER BY sort_order,id LIMIT 1").bind(filmId).first();
       if(primary)await env.DB.prepare("UPDATE film_images SET is_primary=1 WHERE id=?").bind(primary.id).run();
@@ -406,7 +418,6 @@ async function api(request, env, url) {
   if(filmById && request.method==="DELETE"){
     if(!can(user,"films.delete"))return json({error:"مجوز حذف فیلم را ندارید."},403);
     const id=Number(filmById[1]),existing=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(id).first();if(!existing)return json({error:"فیلم پیدا نشد."},404);
-    if(env.IMAGES){const imageKeys=await env.DB.prepare("SELECT object_key FROM film_images WHERE film_id=?").bind(id).all();for(const image of imageKeys.results)await env.IMAGES.delete(image.object_key);}
     await env.DB.batch([env.DB.prepare("DELETE FROM film_genres WHERE film_id=?").bind(id),env.DB.prepare("DELETE FROM film_actors WHERE film_id=?").bind(id),env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(id,"delete"),env.DB.prepare("DELETE FROM films WHERE id=?").bind(id)]);
     return json({ok:true});
   }
