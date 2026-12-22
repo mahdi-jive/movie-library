@@ -110,6 +110,30 @@ async function api(request, env, url) {
   const adminResponse = await adminTools(request,env,url,user);
   if(adminResponse) return adminResponse;
 
+  const similarFilmPath=url.pathname.match(/^\\/api\\/v1\\/films\\/(\\d+)\\/similar$/);
+  if(similarFilmPath && request.method==="GET"){
+    const filmId=Number(similarFilmPath[1]);
+    if(!Number.isSafeInteger(filmId)||filmId<1)return json({error:"شناسه فیلم معتبر نیست."},400);
+    const source=await env.DB.prepare("SELECT id,director_id FROM films WHERE id=?").bind(filmId).first();
+    if(!source)return json({error:"فیلم پیدا نشد."},404);
+    const rows=await env.DB.prepare(`
+      SELECT f.*,d.name AS director,
+        (CASE WHEN ? IS NOT NULL AND f.director_id=? THEN 4 ELSE 0 END
+          + (SELECT COUNT(*) FROM film_genres target JOIN film_genres source_genre ON source_genre.genre_id=target.genre_id WHERE target.film_id=f.id AND source_genre.film_id=?)*3
+          + (SELECT COUNT(*) FROM film_actors target JOIN film_actors source_actor ON source_actor.actor_id=target.actor_id WHERE target.film_id=f.id AND source_actor.film_id=?)*2
+        ) AS similarity_score
+      FROM films f
+      LEFT JOIN directors d ON d.id=f.director_id
+      WHERE f.id<>? AND (
+        (? IS NOT NULL AND f.director_id=?)
+        OR EXISTS(SELECT 1 FROM film_genres target JOIN film_genres source_genre ON source_genre.genre_id=target.genre_id WHERE target.film_id=f.id AND source_genre.film_id=?)
+        OR EXISTS(SELECT 1 FROM film_actors target JOIN film_actors source_actor ON source_actor.actor_id=target.actor_id WHERE target.film_id=f.id AND source_actor.film_id=?)
+      )
+      ORDER BY similarity_score DESC,f.imdb_rating DESC,f.release_year DESC,f.id DESC
+      LIMIT 8
+    `).bind(source.director_id,source.director_id,filmId,filmId,filmId,source.director_id,source.director_id,filmId,filmId).all();
+    return json({items:await hydrateFilmList(env.DB,rows.results||[]),source_film_id:filmId});
+  }
   if(url.pathname==="/api/recommendations/next" && request.method==="GET"){
     if(!can(user,"recommendations.use"))return json({error:"برای دریافت پیشنهاد فیلم ابتدا وارد حساب کاربری شوید."},401);
     const film=await env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE NOT EXISTS (SELECT 1 FROM user_film_recommendation_states s WHERE s.user_id=? AND s.film_id=f.id AND (s.state IN ('seen','never') OR (s.state='skipped' AND s.updated_at>=datetime('now','-30 days')))) ORDER BY RANDOM() LIMIT 1").bind(user.id).first();
