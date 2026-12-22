@@ -195,11 +195,10 @@ async function callContentTool(name,args,env,scopes) {
   }
   if(name==="create_library_film"||name==="update_library_film") {
     if(!scopes.includes("content.write")) throw new Error("این توکن مجوز content.write ندارد.");
-    return saveFilm(env.DB,args,authActor(env),name==="create_library_film");
+    return saveFilm(env.DB,args,"mcp",name==="create_library_film");
   }
   throw new Error("ابزار محتوایی شناخته‌شده نیست.");
 }
 
-function authActor(env) { return env.__mcpActorId || 0; }
 
 export { CONTENT_TOOL_DEFINITIONS, callContentTool };
