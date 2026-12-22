@@ -12,7 +12,7 @@ async function hydrateFilmList(db, films, includeLinks=false) {
   const [genreRows,actorRows,imageRows,linkRows]=await Promise.all([
     db.prepare("SELECT fg.film_id,g.name,fg.is_primary FROM film_genres fg JOIN genres g ON g.id=fg.genre_id WHERE fg.film_id IN ("+placeholders+") ORDER BY fg.is_primary DESC,g.name").bind(...ids).all(),
     db.prepare("SELECT fa.film_id,a.name,fa.position FROM film_actors fa JOIN actors a ON a.id=fa.actor_id WHERE fa.film_id IN ("+placeholders+") ORDER BY fa.position").bind(...ids).all(),
-    db.prepare("SELECT film_id,'/media/'||object_key AS url FROM film_images WHERE film_id IN ("+placeholders+") ORDER BY is_primary DESC,sort_order,id").bind(...ids).all(),
+    db.prepare("SELECT film_id,'/media/v2/'||object_key AS url FROM film_images WHERE film_id IN ("+placeholders+") ORDER BY is_primary DESC,sort_order,id").bind(...ids).all(),
     includeLinks ? db.prepare("SELECT film_id,id,title,quality,url,audio_type FROM film_links WHERE film_id IN ("+placeholders+") ORDER BY film_id,sort_order,id").bind(...ids).all() : Promise.resolve({results:[]})
   ]);
   const genres=new Map(),actors=new Map(),images=new Map(),links=new Map();
@@ -98,7 +98,7 @@ async function api(request, env, url) {
     const ratingStats=await env.DB.prepare("SELECT ROUND(AVG(rating),1) AS average,COUNT(*) AS count FROM film_ratings WHERE film_id=?").bind(id).first();
     const myRating=viewer?await env.DB.prepare("SELECT rating FROM film_ratings WHERE film_id=? AND user_id=?").bind(id,viewer.id).first():null;
     const comments=await env.DB.prepare("SELECT c.id,c.body,c.created_at,u.display_name FROM film_comments c JOIN users u ON u.id=c.user_id WHERE c.film_id=? AND c.status='approved' ORDER BY c.created_at DESC,c.id DESC LIMIT 100").bind(id).all();
-    return json({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name),links:links.results,awards:awards.results,images:images.results.map(x=>({...x,url:"/media/"+x.object_key})),userRating:{average:ratingStats?.average||null,count:Number(ratingStats?.count||0),mine:myRating?.rating||null},comments:comments.results});
+    return json({...f,genres:g.results.map(x=>x.name),actors:a.results.map(x=>x.name),links:links.results,awards:awards.results,images:images.results.map(x=>({...x,url:"/media/v2/"+x.object_key})),userRating:{average:ratingStats?.average||null,count:Number(ratingStats?.count||0),mine:myRating?.rating||null},comments:comments.results});
   }
   if (url.pathname==="/api/logout" && request.method==="POST") {
     const token=cookieValue(request,"ml_session");
@@ -368,7 +368,7 @@ async function api(request, env, url) {
         env.DB.prepare("INSERT INTO film_images(film_id,object_key,mime_type,size_bytes,alt_text,is_primary,sort_order) VALUES(?,?,?,?,?,?,?)").bind(filmId,objectKey,mime,file.size,String(form.get("alt_text")||"").slice(0,200),Number(current?.total||0)===0?1:0,Number(current?.total||0)),
         env.DB.prepare("INSERT INTO film_image_blobs(object_key,data) VALUES(?,?)").bind(objectKey,imageData)
       ]);
-      return json({id:inserted[0].meta.last_row_id,url:"/media/"+objectKey,is_primary:Number(current?.total||0)===0},201);
+      return json({id:inserted[0].meta.last_row_id,url:"/media/v2/"+objectKey,is_primary:Number(current?.total||0)===0},201);
     }
     const existingImage=await env.DB.prepare("SELECT id,object_key FROM film_images WHERE id=? AND film_id=?").bind(imageId,filmId).first();
     if(!existingImage)return json({error:"تصویر پیدا نشد."},404);
