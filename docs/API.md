@@ -125,3 +125,13 @@ curl -X POST 'https://movie-library.buildordev.workers.dev/api/v1/films' \
 - `POST /api/films/{id}/comments` برای کاربر واردشده؛ بدنه: `{"body":"متن نظر"}`. نظر با وضعیت `pending` ثبت می‌شود و تا تأیید مدیر نمایش عمومی ندارد.
 - `GET /api/admin/comments?status=pending|approved|rejected|all`، `PATCH /api/admin/comments/{id}` با بدنه `{"status":"approved"}` یا `{"status":"rejected"}` و `DELETE /api/admin/comments/{id}` نیازمند مجوز `comments.manage` هستند.
 - هر کاربر حداکثر یک نظر در هر ۳۰ ثانیه می‌تواند ثبت کند.
+
+
+## اتصال TMDB
+- توکن Read Access از نوع Bearer فقط در Secret محیط Worker با نام `TMDB_ACCESS_TOKEN` نگهداری می‌شود؛ آن را در مخزن یا فایل‌های عمومی قرار ندهید.
+- تنظیم Secret: `npx wrangler secret put TMDB_ACCESS_TOKEN` و سپس مقدار توکن API Read Access را وارد کنید.
+- پنل مدیریت، جستجوی فیلم، کشف بر اساس سال/ژانر/امتیاز و دریافت جزئیات، عوامل و شناسه IMDb را از مسیرهای `/api/admin/tmdb/*` ارائه می‌کند.
+- داده‌های TMDB به‌عنوان داده خارجی ثبت می‌شوند؛ `tmdb_vote_average` و `tmdb_vote_count` مستقل از `imdb_rating` هستند. فرم ثبت، امتیاز IMDb را از مدیر می‌خواهد و هرگز امتیاز TMDB را به‌جای آن قرار نمی‌دهد.
+- شناسه TMDB در `tmdb_id` ذخیره و با ایندکس یکتا از اتصال یک فیلم محلی به چند رکورد TMDB جلوگیری می‌شود.
+- پاسخ‌های خواندنی TMDB در Cache API برای ۵ دقیقه cache می‌شوند؛ خطای TMDB نباید صفحات عمومی کتابخانه را از کار بیندازد.
+- استفاده از TMDB نیازمند رعایت attribution و شرایط مجوز آن است. در صورت تجاری شدن محصول، وضعیت مجوز باید مستقیماً با TMDB بررسی شود.
