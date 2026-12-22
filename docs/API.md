@@ -128,8 +128,8 @@ curl -X POST 'https://movie-library.buildordev.workers.dev/api/v1/films' \
 
 
 ## اتصال TMDB
-- توکن Read Access از نوع Bearer فقط در Secret محیط Worker با نام `TMDB_ACCESS_TOKEN` نگهداری می‌شود؛ آن را در مخزن یا فایل‌های عمومی قرار ندهید.
-- تنظیم Secret: `npx wrangler secret put TMDB_ACCESS_TOKEN` و سپس مقدار توکن API Read Access را وارد کنید.
+- توکن Read Access از نوع Bearer در Secret محیط Worker با نام `TMDB_ACCESS_TOKEN` نگهداری می‌شود؛ در صورت استفاده از کلید v3 می‌توان آن را با نام `TMDB_API_KEY` به‌عنوان Secret تعریف کرد. هیچ‌کدام را در مخزن یا فایل‌های عمومی قرار ندهید.
+- تنظیم Secret: `npx wrangler secret put TMDB_ACCESS_TOKEN` و سپس مقدار توکن API Read Access را وارد کنید. برای کلید v3 از `npx wrangler secret put TMDB_API_KEY` استفاده کنید.
 - پنل مدیریت، جستجوی فیلم، کشف بر اساس سال/ژانر/امتیاز و دریافت جزئیات، عوامل و شناسه IMDb را از مسیرهای `/api/admin/tmdb/*` ارائه می‌کند.
 - داده‌های TMDB به‌عنوان داده خارجی ثبت می‌شوند؛ `tmdb_vote_average` و `tmdb_vote_count` مستقل از `imdb_rating` هستند. فرم ثبت، امتیاز IMDb را از مدیر می‌خواهد و هرگز امتیاز TMDB را به‌جای آن قرار نمی‌دهد.
 - شناسه TMDB در `tmdb_id` ذخیره و با ایندکس یکتا از اتصال یک فیلم محلی به چند رکورد TMDB جلوگیری می‌شود.
