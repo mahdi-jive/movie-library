@@ -281,23 +281,13 @@ async function adminTools(request, env, url, user) {
     const rows = await env.DB.prepare("SELECT id FROM films WHERE id IN (" + marks + ")").bind(...ids).all();
     const found = rows.results.map(x => x.id);
     if (!found.length) return json({ deleted: 0, missing: ids });
-    const imageKeys = env.IMAGE_BUCKET
-      ? await env.DB.prepare("SELECT object_key FROM film_images WHERE film_id IN (" + found.map(() => "?").join(",") + ")").bind(...found).all()
-      : { results: [] };
     const statements = [];
     for (const id of found) {
       statements.push(env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(id, "bulk_delete:by:" + user.id));
       statements.push(env.DB.prepare("DELETE FROM films WHERE id=?").bind(id));
     }
     await env.DB.batch(statements);
-    let imageCleanupFailures = 0;
-    if (env.IMAGE_BUCKET) {
-      for (const image of imageKeys.results) {
-        try { await env.IMAGE_BUCKET.delete(image.object_key); }
-        catch { imageCleanupFailures++; }
-      }
-    }
-    return json({ deleted: found.length, missing: ids.filter(id => !found.includes(id)), imageCleanupFailures });
+    return json({ deleted: found.length, missing: ids.filter(id => !found.includes(id)), imageCleanupFailures: 0 });
   }
 
   if (path === "/api/admin/entities" && request.method === "GET") {
@@ -335,13 +325,8 @@ async function adminTools(request, env, url, user) {
 
   if (path === "/api/admin/images/audit" && request.method === "GET") {
     if (!has("films.create")) return json({ error: "دسترسی مدیریتی لازم است." }, 403);
-    if (!env.IMAGE_BUCKET) return json({ error: "فضای ذخیره‌سازی تصاویر فعال نیست." }, 503);
-    const { results = [] } = await env.DB.prepare("SELECT fi.id,fi.film_id,fi.object_key,f.title_fa FROM film_images fi JOIN films f ON f.id=fi.film_id ORDER BY fi.id DESC LIMIT 150").all();
-    const checked = [];
-    for (const row of results) {
-      const object = await env.IMAGE_BUCKET.head(row.object_key);
-      checked.push({ id: row.id, film_id: row.film_id, title_fa: row.title_fa, url: "/media/" + row.object_key, exists: !!object });
-    }
+    const { results = [] } = await env.DB.prepare("SELECT fi.id,fi.film_id,fi.object_key,f.title_fa,EXISTS(SELECT 1 FROM film_image_blobs b WHERE b.object_key=fi.object_key) AS image_exists FROM film_images fi JOIN films f ON f.id=fi.film_id ORDER BY fi.id DESC LIMIT 150").all();
+    const checked = results.map(row => ({ id: row.id, film_id: row.film_id, title_fa: row.title_fa, url: "/media/" + row.object_key, exists: !!row.image_exists }));
     return json({ checked: checked.length, missing: checked.filter(x => !x.exists), healthy: checked.filter(x => x.exists).length });
   }
 
