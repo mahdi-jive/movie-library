@@ -1,4 +1,4 @@
-import { json, norm } from "../lib/http.js";
+import { json } from "../lib/http.js";
 import { authenticatedUser, can, hash, randomToken } from "../services/auth.js";
 import { tmdbRequest } from "../services/tmdb.js";
 
@@ -26,10 +26,9 @@ async function authenticateMcp(request, env) {
   const tokenHash=await hash(match[1]), now=Math.floor(Date.now()/1000);
   const row=await env.DB.prepare("SELECT id,scopes,expires_at,revoked_at,rate_window_started_at,rate_requests FROM mcp_access_tokens WHERE token_hash=?").bind(tokenHash).first();
   if(!row||row.revoked_at||row.expires_at<=now) return null;
-  const windowStart=Number(row.rate_window_started_at||0), requests=Number(row.rate_requests||0);
-  if(windowStart>now-60&&requests>=60) return {rateLimited:true};
-  await env.DB.prepare("UPDATE mcp_access_tokens SET last_used_at=?,rate_window_started_at=CASE WHEN rate_window_started_at<=? THEN ? ELSE rate_window_started_at END,rate_requests=CASE WHEN rate_window_started_at<=? THEN 1 ELSE rate_requests+1 END WHERE id=?")
-    .bind(now,now-60,now,now-60,row.id).run();
+  const updated=await env.DB.prepare("UPDATE mcp_access_tokens SET last_used_at=?,rate_window_started_at=CASE WHEN rate_window_started_at<=? THEN ? ELSE rate_window_started_at END,rate_requests=CASE WHEN rate_window_started_at<=? THEN 1 ELSE rate_requests+1 END WHERE id=? AND (rate_window_started_at<=? OR rate_requests<60) RETURNING id")
+    .bind(now,now-60,now,now-60,row.id,now-60).first();
+  if(!updated) return {rateLimited:true};
   return {id:row.id,scopes:JSON.parse(row.scopes||"[]")};
 }
 
