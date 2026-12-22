@@ -239,10 +239,10 @@ async function api(request, env, url) {
       if(String.fromCharCode(...bytes.slice(0,4))!=="RIFF"||String.fromCharCode(...bytes.slice(8,12))!=="WEBP"||file.type!=="image/webp")return json({error:"تصویر باید ابتدا به WebP بهینه‌شده تبدیل شود."},400);
       const objectKey="films/"+filmId+"/"+randomToken()+"."+ext;
       const current=await env.DB.prepare("SELECT COUNT(*) AS total FROM film_images WHERE film_id=?").bind(filmId).first();
-      const bytes=new Uint8Array(await file.arrayBuffer());
+      const imageData=new Uint8Array(await file.arrayBuffer());
       const inserted=await env.DB.batch([
         env.DB.prepare("INSERT INTO film_images(film_id,object_key,mime_type,size_bytes,alt_text,is_primary,sort_order) VALUES(?,?,?,?,?,?,?)").bind(filmId,objectKey,mime,file.size,String(form.get("alt_text")||"").slice(0,200),Number(current?.total||0)===0?1:0,Number(current?.total||0)),
-        env.DB.prepare("INSERT INTO film_image_blobs(object_key,data) VALUES(?,?)").bind(objectKey,bytes)
+        env.DB.prepare("INSERT INTO film_image_blobs(object_key,data) VALUES(?,?)").bind(objectKey,imageData)
       ]);
       return json({id:inserted[0].meta.last_row_id,url:"/media/"+objectKey,is_primary:Number(current?.total||0)===0},201);
     }
