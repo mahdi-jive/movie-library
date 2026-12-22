@@ -41,6 +41,7 @@ async function decryptValue(env, value) {
 
 export async function getSetting(env, name) {
   if (!definitions.some(item => item.key === name)) return env[name] || "";
+  if (!env.DB) return env[name] || "";
   const row = await env.DB.prepare("SELECT encrypted_value FROM app_settings WHERE setting_key=?").bind(name).first();
   if (row?.encrypted_value) return decryptValue(env, row.encrypted_value);
   return env[name] || "";

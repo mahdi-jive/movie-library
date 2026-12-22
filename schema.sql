@@ -13,6 +13,9 @@ CREATE TABLE films (
  dubbed_fa TEXT NOT NULL DEFAULT 'unknown' CHECK(dubbed_fa IN ('yes','no','unknown')),
  synopsis TEXT CHECK(synopsis IS NULL OR length(synopsis)<=5000),
  is_animation INTEGER NOT NULL DEFAULT 0 CHECK(is_animation=0),
+ tmdb_id INTEGER,
+ tmdb_vote_average REAL CHECK(tmdb_vote_average IS NULL OR tmdb_vote_average BETWEEN 0 AND 10),
+ tmdb_vote_count INTEGER CHECK(tmdb_vote_count IS NULL OR tmdb_vote_count >= 0),
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  UNIQUE(title_original,release_year)

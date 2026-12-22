@@ -1,5 +1,6 @@
 import { json, norm } from "../lib/http.js";
-import { getSettings, saveSettings } from "../services/settings.js";
+import { getSetting, getSettings, saveSettings } from "../services/settings.js";
+import { tmdbRequest } from "../services/tmdb.js";
 import {
   validText, validateFilmFields, uniqueNames, normalizeLinks, normalizeAwards
 } from "../domain/film.js";
@@ -170,6 +171,65 @@ async function adminTools(request, env, url, user) {
     } catch (error) {
       return json({ error: error.message || "ذخیره تنظیمات ناموفق بود." }, 400);
     }
+  }
+
+  if (path.startsWith("/api/admin/tmdb/")) {
+    if (!has("films.create") && !has("films.update")) return json({ error: "دسترسی مدیریتی لازم است." }, 403);
+    if (path === "/api/admin/tmdb/status" && request.method === "GET") {
+      const saved = await getSetting(env, "TMDB_API_READ_ACCESS_TOKEN");
+      return json({ configured: !!String(saved || env.TMDB_API_KEY || "").trim() }, 200, { "cache-control": "no-store" });
+    }
+    if (path === "/api/admin/tmdb/settings" && request.method === "POST") {
+      if (!has("films.update")) return json({ error: "مجوز تغییر تنظیمات را ندارید." }, 403);
+      const body = await request.json().catch(() => null);
+      const token = typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
+      if (token.length > 4096) return json({ error: "توکن واردشده معتبر نیست." }, 400);
+      if (token && !/^[A-Za-z0-9._-]{40,4096}$/.test(token)) return json({ error: "ساختار توکن TMDB معتبر نیست." }, 400);
+      try {
+        const settings = token
+          ? await saveSettings(env, { TMDB_API_READ_ACCESS_TOKEN: token })
+          : await saveSettings(env, {}, ["TMDB_API_READ_ACCESS_TOKEN"]);
+        return json({ ok: true, configured: !!(token || env.TMDB_API_READ_ACCESS_TOKEN), settings }, 200, { "cache-control": "no-store" });
+      } catch (error) {
+        return json({ error: error.message || "ذخیره توکن TMDB ناموفق بود." }, 400);
+      }
+    }
+    if (path === "/api/admin/tmdb/search" && request.method === "GET") {
+      const query = (url.searchParams.get("query") || "").trim().slice(0, 120);
+      const year = (url.searchParams.get("year") || "").trim();
+      const page = Math.max(1, Math.min(20, Number(url.searchParams.get("page")) || 1));
+      if (query.length < 2) return json({ error: "عبارت جستجو باید حداقل دو نویسه باشد." }, 400);
+      if (year && !/^\d{4}$/.test(year)) return json({ error: "سال باید چهار رقم باشد." }, 400);
+      const result = await tmdbRequest(env, "/search/movie", { query, year, page, language: "fa-IR", include_adult: "false" });
+      if (!result.ok) return json({ error: result.error }, result.status);
+      return json({ page: result.data.page, results: result.data.results || [], total_results: result.data.total_results || 0, total_pages: result.data.total_pages || 0 });
+    }
+    if (path === "/api/admin/tmdb/discover" && request.method === "GET") {
+      const year = (url.searchParams.get("year") || "").trim();
+      const genre = (url.searchParams.get("genre") || "").trim().slice(0, 80);
+      const sortOptions = ["popularity.desc","vote_average.desc","primary_release_date.desc","revenue.desc"];
+      const sort = url.searchParams.get("sort") || "popularity.desc";
+      const page = Math.max(1, Math.min(20, Number(url.searchParams.get("page")) || 1));
+      const minRating = url.searchParams.get("minRating") || "";
+      const minVotes = url.searchParams.get("minVotes") || "";
+      if (year && !/^\d{4}$/.test(year)) return json({ error: "سال باید چهار رقم باشد." }, 400);
+      if (!sortOptions.includes(sort)) return json({ error: "مرتب‌سازی معتبر نیست." }, 400);
+      if (minRating && (!Number.isFinite(Number(minRating)) || Number(minRating) < 0 || Number(minRating) > 10)) return json({ error: "حداقل امتیاز TMDB معتبر نیست." }, 400);
+      if (minVotes && (!/^\d+$/.test(minVotes) || Number(minVotes) > 10000000)) return json({ error: "حداقل تعداد رأی معتبر نیست." }, 400);
+      const result = await tmdbRequest(env, "/discover/movie", { language: "fa-IR", include_adult: "false", include_video: "false", sort_by: sort, year, with_genres: genre, "vote_average.gte": minRating, "vote_count.gte": minVotes, page });
+      if (!result.ok) return json({ error: result.error }, result.status);
+      return json({ page: result.data.page, results: result.data.results || [], total_results: result.data.total_results || 0, total_pages: result.data.total_pages || 0 });
+    }
+    const movieMatch = path.match(/^\/api\/admin\/tmdb\/movie\/(\d+)$/);
+    if (movieMatch && request.method === "GET") {
+      const id = Number(movieMatch[1]);
+      if (!Number.isSafeInteger(id) || id <= 0) return json({ error: "شناسه TMDB معتبر نیست." }, 400);
+      const result = await tmdbRequest(env, "/movie/" + id, { language: "fa-IR", append_to_response: "credits,external_ids", include_image_language: "fa,null,en" });
+      if (!result.ok) return json({ error: result.error }, result.status);
+      const existing = await env.DB.prepare("SELECT id,title_fa,title_original,release_year FROM films WHERE tmdb_id=? LIMIT 1").bind(id).first();
+      return json({ ...result.data, library_film_id: existing?.id || null, library_film: existing || null });
+    }
+    return json({ error: "مسیر TMDB پیدا نشد." }, 404);
   }
 
   if (path === "/api/admin/quality" && request.method === "GET") {
