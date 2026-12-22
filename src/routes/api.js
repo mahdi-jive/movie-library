@@ -122,7 +122,7 @@ async function api(request, env, url) {
     `).bind(user.id).all();
     return json({items:await hydrateFilmList(env.DB,rows.results||[])});
   }
-  const watchlistPath=url.pathname.match(/^\\/api\\/watchlist\\/(\\d+)$/);
+  const watchlistPath=url.pathname.match(/^\/api\/watchlist\/(\d+)$/);
   if(watchlistPath && ["GET","PUT","DELETE"].includes(request.method)){
     if(!user)return json({error:"برای مدیریت فهرست شخصی وارد حساب کاربری شوید."},401);
     const filmId=Number(watchlistPath[1]);
