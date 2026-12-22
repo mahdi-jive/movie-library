@@ -41,7 +41,8 @@ async function setQueueStatus(db, filmId, status, error = null) {
     .bind(status, error ? String(error).slice(0, 300) : null, filmId).run();
 }
 
-async function processFilm(env, film) {\n  const db = env.DB;
+async function processFilm(env, film) {
+  const db = env.DB;
   const search = await tmdbRequest(env, "/search/movie", {
     query: film.title_original,
     year: film.release_year,
