@@ -4,7 +4,12 @@ const detailHost = document.getElementById("tmdb-detail");
 const statusHost = document.getElementById("tmdb-status");
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch]));
 const imageUrl = path => path ? "https://image.tmdb.org/t/p/w342" + path : "";
-let selectedMovie = null;\n\nasync function checkTmdbStatus() {\n  try { const data = await requestJson("/api/admin/tmdb/status"); if (!data.configured) statusHost.textContent = "برای فعال‌سازی، Secret با نام TMDB_ACCESS_TOKEN را روی Cloudflare Worker تنظیم کنید."; } catch (error) { statusHost.textContent = error.message; }\n}\n
+let selectedMovie = null;
+
+async function checkTmdbStatus() {
+  try { const data = await requestJson("/api/admin/tmdb/status"); if (!data.configured) statusHost.textContent = "برای فعال‌سازی، Secret با نام TMDB_ACCESS_TOKEN را روی Cloudflare Worker تنظیم کنید."; } catch (error) { statusHost.textContent = error.message; }
+}
+
 
 async function requestJson(url) {
   const response = await fetch(url, { credentials: "same-origin", cache: "no-store" });
@@ -124,4 +129,5 @@ resultsHost?.addEventListener("click", event => {
   const button = event.target.closest("[data-tmdb-id]");
   if (button) loadDetails(Number(button.dataset.tmdbId));
 });
-\ncheckTmdbStatus();\n
+
+checkTmdbStatus();
