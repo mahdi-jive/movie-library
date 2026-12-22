@@ -110,7 +110,7 @@ async function api(request, env, url) {
   const adminResponse = await adminTools(request,env,url,user);
   if(adminResponse) return adminResponse;
 
-  const similarFilmPath=url.pathname.match(/^\\/api\\/v1\\/films\\/(\\d+)\\/similar$/);
+  const similarFilmPath=url.pathname.match(/^\/api\/v1\/films\/(\d+)\/similar$/);
   if(similarFilmPath && request.method==="GET"){
     const filmId=Number(similarFilmPath[1]);
     if(!Number.isSafeInteger(filmId)||filmId<1)return json({error:"شناسه فیلم معتبر نیست."},400);
