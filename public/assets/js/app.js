@@ -197,13 +197,21 @@ async function optimizeImageForSite(source){
  if(source.size>20*1024*1024)throw new Error('حجم فایل منبع نباید بیشتر از ۲۰ مگابایت باشد.');
  let bitmap;
  try{bitmap=await createImageBitmap(source)}catch{throw new Error('مرورگر نتوانست فایل تصویر را باز کند.')}
- const scale=Math.min(1,1200/bitmap.width,1800/bitmap.height),width=Math.max(1,Math.round(bitmap.width*scale)),height=Math.max(1,Math.round(bitmap.height*scale));
- const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
- const context=canvas.getContext('2d');if(!context){bitmap.close?.();throw new Error('پردازش تصویر در این مرورگر پشتیبانی نمی‌شود.')}
- context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';context.drawImage(bitmap,0,0,width,height);bitmap.close?.();
- const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',0.82));
+ let scale=Math.min(1,1200/bitmap.width,1800/bitmap.height);
+ const canvas=document.createElement('canvas'),context=canvas.getContext('2d');
+ if(!context){bitmap.close?.();throw new Error('پردازش تصویر در این مرورگر پشتیبانی نمی‌شود.')}
+ context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';
+ let blob=null;
+ for(let attempt=0;attempt<5;attempt++){
+  const width=Math.max(1,Math.round(bitmap.width*scale)),height=Math.max(1,Math.round(bitmap.height*scale));
+  canvas.width=width;canvas.height=height;context.drawImage(bitmap,0,0,width,height);
+  blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',Math.max(0.5,0.82-attempt*0.08)));
+  if(blob&&blob.type==='image/webp'&&blob.size<=1800000)break;
+  scale*=0.85;
+ }
+ bitmap.close?.();
  if(!blob||blob.type!=='image/webp')throw new Error('تبدیل تصویر به WebP در این مرورگر پشتیبانی نمی‌شود.');
- if(blob.size>4*1024*1024)throw new Error('حجم تصویر پس از بهینه‌سازی هنوز بیشتر از ۴ مگابایت است.');
+ if(blob.size>1800000)throw new Error('حجم تصویر پس از بهینه‌سازی باید حداکثر ۱.۸ مگابایت باشد.');
  return blob;
 }
 async function uploadOptimizedImage(filmId,source){
