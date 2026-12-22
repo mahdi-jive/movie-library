@@ -1,15 +1,19 @@
 const API_BASE = "https://api.themoviedb.org/3";
 const CACHE_TTL_SECONDS = 300;
 
-function accessToken(env) {
-  return String(env.TMDB_ACCESS_TOKEN || env.TMDB_API_KEY || "").trim();
+function credentials(env) {
+  return {
+    accessToken: String(env.TMDB_ACCESS_TOKEN || "").trim(),
+    apiKey: String(env.TMDB_API_KEY || "").trim()
+  };
 }
 
 async function tmdbRequest(env, endpoint, params = {}) {
-  const token = accessToken(env);
-  if (!token) return { ok: false, status: 503, error: "توکن دسترسی TMDB روی Worker تنظیم نشده است." };
+  const auth = credentials(env);
+  if (!auth.accessToken && !auth.apiKey) return { ok: false, status: 503, error: "اعتبارنامه TMDB روی Worker تنظیم نشده است." };
 
   const url = new URL(API_BASE + endpoint);
+  if (!auth.accessToken && auth.apiKey) url.searchParams.set("api_key", auth.apiKey);
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== null && value !== "") url.searchParams.set(key, String(value));
   }
@@ -27,7 +31,7 @@ async function tmdbRequest(env, endpoint, params = {}) {
   try {
     response = await fetch(url, {
       method: "GET",
-      headers: { Authorization: "Bearer " + token, accept: "application/json" },
+      headers: { ...(auth.accessToken ? { Authorization: "Bearer " + auth.accessToken } : {}), accept: "application/json" },
       signal: AbortSignal.timeout(8000)
     });
   } catch (error) {
