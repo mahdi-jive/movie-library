@@ -231,3 +231,31 @@
 .original .year-badge{margin-inline-start:5px}
 .detail-title+.original .year-badge{font-size:13px;padding:3px 11px}
 .col-year .year-badge{min-width:0;padding:2px 8px;font-size:12px}
+
+
+/* Compact actions and resilient responsive toolbars */
+.btn,.pagebtn,.smallbtn{white-space:nowrap;min-width:0;line-height:1.35}
+.top-actions,.tool-actions,.comment-actions,.feedback-form,.detail-actions,.recommendation-actions,.watchlist-actions,.list-toolbar,.detail-toolbar,.pages{flex-wrap:wrap;min-width:0}
+.top-actions{justify-content:flex-end}
+.icon-only-action{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 36px;width:36px;height:36px;min-width:36px;padding:0!important;line-height:1;font-size:18px}
+.pagebtn.icon-only-action{flex-basis:34px;width:34px;height:34px;min-width:34px}
+.smallbtn.icon-only-action{flex-basis:32px;width:32px;height:32px;min-width:32px;padding:0!important;font-size:16px}
+.rowactions{align-items:center;justify-content:flex-start;flex-wrap:nowrap}
+.rowactions .icon-only-action{flex-shrink:0}
+.image-actions{align-items:center}
+@media(max-width:720px){
+ .topin{align-items:flex-start;flex-wrap:wrap}
+ .top-actions{width:100%;gap:6px}
+ .admin-title{flex-wrap:wrap}
+ .admin-title>#new-film{margin-inline-start:auto}
+ .toolbar,.list-toolbar,.detail-toolbar{align-items:center;flex-wrap:wrap}
+ .tool-actions>.btn{flex:0 1 auto}
+ .pagination .pages{flex-wrap:nowrap}
+}
+@media(max-width:480px){
+ .btn{padding:8px 10px;font-size:12px}
+ .pagebtn{padding:6px 8px}
+ .icon-only-action{flex-basis:34px;width:34px;height:34px;min-width:34px}
+ .top-actions .btn{padding:7px 9px}
+ .rowactions .smallbtn.icon-only-action{flex-basis:32px}
+}
