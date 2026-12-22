@@ -1,4 +1,5 @@
 import { json, norm } from "../lib/http.js";
+import { getSettings, saveSettings } from "../services/settings.js";
 import {
   validText, validateFilmFields, uniqueNames, normalizeLinks, normalizeAwards
 } from "../domain/film.js";
@@ -148,6 +149,28 @@ async function adminTools(request, env, url, user) {
   const path = url.pathname;
   const has = permission => !!user && user.permissions?.includes(permission);
   if (!path.startsWith("/api/admin/")) return null;
+
+  if (path === "/api/admin/settings" && request.method === "GET") {
+    if (!has("users.roles.manage")) return json({ error: "مجوز مدیریت تنظیمات را ندارید." }, 403);
+    try {
+      return json({ settings: await getSettings(env) }, 200, { "cache-control": "no-store" });
+    } catch (error) {
+      return json({ error: error.message || "دریافت تنظیمات ناموفق بود." }, 503);
+    }
+  }
+
+  if (path === "/api/admin/settings" && request.method === "PUT") {
+    if (!has("users.roles.manage")) return json({ error: "مجوز مدیریت تنظیمات را ندارید." }, 403);
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "ساختار تنظیمات معتبر نیست." }, 400);
+    try {
+      const settings = await saveSettings(env, body.values || {}, Array.isArray(body.resetKeys) ? body.resetKeys : []);
+      await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("app_settings_updated:by:" + user.id).run();
+      return json({ ok: true, settings }, 200, { "cache-control": "no-store" });
+    } catch (error) {
+      return json({ error: error.message || "ذخیره تنظیمات ناموفق بود." }, 400);
+    }
+  }
 
   if (path === "/api/admin/quality" && request.method === "GET") {
     if (!has("films.create")) return json({ error: "دسترسی مدیریتی لازم است." }, 403);
