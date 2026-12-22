@@ -87,7 +87,7 @@ async function processFilm(env, film) {
     );
   };
   addImage("poster", poster, true, 0);
-  addImage("backdrop", backdrop, false, 1);
+  addImage("backdrop", backdrop, !poster, 1);
   statements.push(db.prepare("UPDATE film_image_backfill SET status='done',attempts=attempts+1,last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE film_id=?").bind(film.id));
 
   try {
