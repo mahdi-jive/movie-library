@@ -4,6 +4,7 @@ import { json } from "./lib/http.js";
 import { OPENAPI } from "./openapi.js";
 import { mcpHandler, integrationTokensHandler } from "./routes/mcp.js";
 import { runFilmImageBackfill } from "./services/image-backfill.js";
+import { runContentReview } from "./services/content-review.js";
 
 async function serveAssets(request, env, url) {
   const response = await env.ASSETS.fetch(request);
@@ -41,8 +42,24 @@ async function serveAssets(request, env, url) {
 }
 
 export default {
-  async scheduled(_controller, env, ctx) {
-    ctx.waitUntil(runFilmImageBackfill(env));
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil((async () => {
+      try {
+        const imageResult = await runFilmImageBackfill(env);
+        console.log(JSON.stringify({ event: "film_image_backfill", ...imageResult }));
+      } catch (error) {
+        console.error(JSON.stringify({ event: "film_image_backfill_error", message: String(error?.message || error) }));
+      }
+      const scheduledAt = Number(controller?.scheduledTime) || Date.now();
+      if (new Date(scheduledAt).getUTCMinutes() % 15 === 0) {
+        try {
+          const reviewResult = await runContentReview(env, 25);
+          console.log(JSON.stringify({ event: "content_review", ...reviewResult }));
+        } catch (error) {
+          console.error(JSON.stringify({ event: "content_review_error", message: String(error?.message || error) }));
+        }
+      }
+    })());
   },
   async fetch(request, env) {
     const url = new URL(request.url);
