@@ -1,4 +1,5 @@
 const searchForm = document.getElementById("tmdb-search-form");
+const discoverForm = document.getElementById("tmdb-discover-form");
 const resultsHost = document.getElementById("tmdb-results");
 const detailHost = document.getElementById("tmdb-detail");
 const statusHost = document.getElementById("tmdb-status");
@@ -124,10 +125,28 @@ function fillFilmForm() {
   statusHost.textContent = "اطلاعات منتقل شد. عنوان فارسی و خلاصه را بازبینی و امتیاز واقعی IMDb را وارد کنید؛ امتیاز TMDB جایگزین IMDb نشده است.";
 }
 
+async function discoverMovies(event) {
+  event?.preventDefault();
+  const params = new URLSearchParams();
+  for (const [field, key] of [["tmdb-discover-year","year"],["tmdb-discover-rating","minRating"],["tmdb-discover-votes","minVotes"],["tmdb-discover-sort","sort"]]) {
+    const value = document.getElementById(field)?.value.trim();
+    if (value) params.set(key, value);
+  }
+  statusHost.textContent = "در حال کشف فیلم‌ها با فیلترهای انتخاب‌شده...";
+  resultsHost.innerHTML = "";
+  detailHost.innerHTML = "";
+  try {
+    const data = await requestJson("/api/admin/tmdb/discover?" + params);
+    renderResults(data.results || []);
+    statusHost.textContent = (data.total_results || 0) + " فیلم مطابق فیلترها پیدا شد.";
+  } catch (error) { statusHost.textContent = error.message; }
+}
+
 searchForm?.addEventListener("submit", searchMovies);
+discoverForm?.addEventListener("submit", discoverMovies);
 resultsHost?.addEventListener("click", event => {
   const button = event.target.closest("[data-tmdb-id]");
   if (button) loadDetails(Number(button.dataset.tmdbId));
 });
 
-checkTmdbStatus();
+document.querySelector('.navitem[data-tab="tools"]')?.addEventListener("click", checkTmdbStatus, { once: true });
