@@ -8,9 +8,59 @@ const imageUrl = path => path ? "https://image.tmdb.org/t/p/w342" + path : "";
 let selectedMovie = null;
 
 async function checkTmdbStatus() {
-  try { const data = await requestJson("/api/admin/tmdb/status"); if (!data.configured) statusHost.textContent = "برای فعال‌سازی، Secret با نام TMDB_ACCESS_TOKEN را روی Cloudflare Worker تنظیم کنید."; } catch (error) { statusHost.textContent = error.message; }
+  const settingsStatus = document.getElementById("tmdb-settings-status");
+  try {
+    const data = await requestJson("/api/admin/tmdb/status");
+    if (settingsStatus) settingsStatus.textContent = data.configured ? "توکن ثبت شده است. مقدار آن به دلایل امنیتی نمایش داده نمی‌شود." : "هنوز توکنی ثبت نشده است.";
+    if (!data.configured) statusHost.textContent = "ابتدا توکن دسترسی را در بخش تنظیم اتصال TMDB ثبت کنید.";
+  } catch (error) {
+    if (settingsStatus) settingsStatus.textContent = error.message;
+    statusHost.textContent = error.message;
+  }
 }
 
+
+const settingsForm = document.getElementById("tmdb-settings-form");
+settingsForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const input = document.getElementById("tmdb-access-token");
+  const button = document.getElementById("tmdb-settings-save");
+  const status = document.getElementById("tmdb-settings-status");
+  const token = input.value.trim();
+  if (!token) { status.textContent = "ابتدا توکن جدید را وارد کنید."; return; }
+  button.disabled = true;
+  status.textContent = "در حال ذخیره توکن...";
+  try {
+    const response = await fetch("/api/admin/tmdb/settings", {
+      method: "POST", credentials: "same-origin", cache: "no-store",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ accessToken: token })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "ذخیره توکن انجام نشد.");
+    input.value = "";
+    status.textContent = "توکن با موفقیت ذخیره شد. مقدار آن دیگر در فرم قابل مشاهده نیست.";
+    await checkTmdbStatus();
+  } catch (error) { status.textContent = error.message; }
+  finally { button.disabled = false; }
+});
+document.getElementById("tmdb-settings-clear")?.addEventListener("click", async () => {
+  if (!confirm("توکن ذخیره‌شده TMDB حذف شود؟")) return;
+  const status = document.getElementById("tmdb-settings-status");
+  const button = document.getElementById("tmdb-settings-clear");
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/admin/tmdb/settings", {
+      method: "POST", credentials: "same-origin", cache: "no-store",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ accessToken: "" })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "حذف توکن انجام نشد.");
+    status.textContent = "توکن ذخیره‌شده حذف شد.";
+  } catch (error) { status.textContent = error.message; }
+  finally { button.disabled = false; }
+});
 
 async function requestJson(url) {
   const response = await fetch(url, { credentials: "same-origin", cache: "no-store" });
