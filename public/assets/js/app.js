@@ -154,6 +154,35 @@ async function loadFilmDetail(id){
   const f=await r.json(),images=f.images||[],awards=f.awards||[];
   const dub=f.dubbed_fa==='yes'?'دوبله فارسی دارد':f.dubbed_fa==='no'?'دوبله فارسی ندارد':'وضعیت دوبله نامشخص';
   $('#film-detail-content').innerHTML='<article class="panel detail-panel"><div class="detail-header"><div><h2 class="detail-title">'+esc(f.title_fa)+'</h2><div class="original">'+esc(f.title_original)+' · '+fa(f.release_year)+'</div><div class="detail-meta"><span>★ IMDb '+Number(f.imdb_rating).toFixed(1)+'/10</span><span>'+esc(f.director||'کارگردان نامشخص')+'</span><span>'+esc(dub)+'</span><span>'+esc(f.country||'کشور نامشخص')+'</span></div><div class="tags">'+(f.genres||[]).map(g=>'<span class="tag">'+esc(g)+'</span>').join('')+'</div><div class="detail-section"><h3>بازیگران</h3><div class="detail-copy">'+esc((f.actors||[]).join('، ')||'اطلاعاتی ثبت نشده است')+'</div></div></div>'+(images.length?'<div class="detail-gallery">'+images.map(x=>'<img loading="lazy" src="'+esc(x.url)+'" alt="'+esc(x.alt_text||f.title_fa)+'">').join('')+'</div>':'')+'</div><section class="detail-section"><h3>خلاصه داستان</h3><div class="detail-copy">'+esc(f.synopsis||'خلاصه داستانی ثبت نشده است.')+'</div></section><section class="detail-section"><h3>جوایز</h3><div class="award-list">'+(awards.length?awards.map(a=>'<div class="award-item"><strong>'+esc(a.name)+' · '+fa(a.year)+'</strong>'+(a.category?'<span class="subline">'+esc(a.category)+'</span>':'')+'</div>').join(''):'<div class="detail-copy">جایزه‌ای ثبت نشده است.</div>')+'</div></section><section class="detail-section"><h3>لینک‌های فیلم</h3><div class="detail-links">'+((f.links||[]).length?f.links.map(l=>'<a class="detail-link" href="'+esc(l.url)+'" target="_blank" rel="noopener">'+esc(l.title)+' · '+esc(l.quality)+' · '+(l.audio_type==='dubbed'?'دوبله':'زبان اصلی')+'</a>').join(''):'<div class="detail-copy">لینکی ثبت نشده است.</div>')+'</div></section><section class="detail-section"><h3>امتیاز کاربران</h3><div class="feedback-summary"><strong>★ '+(f.userRating?.average??'—')+'/10</strong><span>'+fa(f.userRating?.count||0)+' رأی ثبت‌شده</span></div>'+(me?.authenticated?'<div class="feedback-form"><label>امتیاز شما <select id="user-film-rating" class="field">'+Array.from({length:10},(_,i)=>'<option value="'+(i+1)+'" '+(Number(f.userRating?.mine)===(i+1)?'selected':'')+'>'+(i+1)+'/10</option>').join('')+'</select></label><button id="submit-film-rating" class="btn primary" type="button">ثبت امتیاز</button></div>':'<p class="section-help">برای ثبت امتیاز با حساب GitHub وارد شوید.</p>')+'<p id="rating-status" class="section-help"></p></section><section class="detail-section"><h3>نظرات کاربران</h3><div class="comment-list">'+((f.comments||[]).length?f.comments.map(c=>'<div class="comment-item"><strong>'+esc(c.display_name||'کاربر')+'</strong><time>'+esc(c.created_at)+'</time><p>'+esc(c.body)+'</p></div>').join(''):'<p class="detail-copy">هنوز نظری برای این فیلم ثبت نشده است.</p>')+'</div>'+(me?.authenticated?'<form id="public-comment-form" class="comment-form"><label for="public-comment-body">نظر شما</label><textarea id="public-comment-body" class="field" rows="4" maxlength="2000" minlength="3" required placeholder="نظر خود را درباره فیلم بنویسید..."></textarea><button class="btn primary" type="submit">ارسال نظر</button><span id="comment-status" class="section-help">نظر شما پس از تأیید مدیر نمایش داده می‌شود.</span></form>':'<p class="section-help">برای ثبت نظر با حساب GitHub وارد شوید.</p>')+'</section></article>';
+  const detailArticle=$('#film-detail-content .detail-panel');
+  if(detailArticle){
+   const watchlistBar=document.createElement('div');
+   watchlistBar.className='watchlist-actions';
+   watchlistBar.innerHTML='<label class="section-help" for="watchlist-status">وضعیت تماشا</label><select id="watchlist-status" class="field"><option value="planned">می‌خواهم ببینم</option><option value="watching">در حال تماشا</option><option value="watched">تماشا کرده‌ام</option></select><button id="watchlist-toggle" class="btn light" type="button">＋ افزودن به فهرست من</button><span id="watchlist-message" class="section-help" aria-live="polite"></span>';
+   detailArticle.prepend(watchlistBar);
+   const watchlistButton=watchlistBar.querySelector('#watchlist-toggle'),watchlistSelect=watchlistBar.querySelector('#watchlist-status'),watchlistMessage=watchlistBar.querySelector('#watchlist-message');
+   let savedToWatchlist=false;
+   if(!me?.authenticated){watchlistSelect.disabled=true;watchlistMessage.textContent='برای ذخیره فیلم وارد حساب کاربری شوید.'}
+   else{
+    try{const stateResponse=await fetch('/api/watchlist/'+encodeURIComponent(id));const state=await stateResponse.json();if(!stateResponse.ok)throw new Error(state.error||'وضعیت فهرست دریافت نشد');savedToWatchlist=state.saved;if(state.status)watchlistSelect.value=state.status;watchlistButton.textContent=savedToWatchlist?'− حذف از فهرست من':'＋ افزودن به فهرست من';}
+    catch(error){watchlistMessage.textContent=error.message}
+   }
+   watchlistButton.onclick=async()=>{
+    if(!me?.authenticated){login.showModal();return}
+    watchlistButton.disabled=true;watchlistMessage.textContent='در حال ذخیره...';
+    try{
+     const response=savedToWatchlist
+      ?await fetch('/api/watchlist/'+encodeURIComponent(id),{method:'DELETE'})
+      :await fetch('/api/watchlist/'+encodeURIComponent(id),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({status:watchlistSelect.value})});
+     const result=await response.json().catch(()=>({}));
+     if(!response.ok)throw new Error(result.error||'ذخیره فهرست ناموفق بود');
+     savedToWatchlist=!savedToWatchlist;
+     watchlistButton.textContent=savedToWatchlist?'− حذف از فهرست من':'＋ افزودن به فهرست من';
+     watchlistMessage.textContent=savedToWatchlist?'فیلم به فهرست شخصی اضافه شد.':'فیلم از فهرست شخصی حذف شد.';
+    }catch(error){watchlistMessage.textContent=error.message}
+    finally{watchlistButton.disabled=false}
+   };
+  }
   const similarSection=document.createElement('section');
   similarSection.className='detail-section';
   similarSection.innerHTML='<h3>فیلم‌های مشابه</h3><p class="section-help">آثاری با ژانر، بازیگران یا کارگردان مشترک</p><div class="cards" data-similar-films><div class="panel empty">در حال پیدا کردن فیلم‌های مشابه...</div></div>';

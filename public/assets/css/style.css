@@ -200,3 +200,7 @@
 
 /* Mood-based discovery */
 .mood-discovery{margin:18px 0}.mood-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.mood-heading h3{margin:0 0 6px}.mood-options{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}.mood-options .btn{white-space:nowrap}.mood-discovery .cards{margin-top:8px}
+
+
+/* Personal watchlist controls */
+.watchlist-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0 18px;padding:12px;border:1px solid var(--border,#293449);border-radius:12px}.watchlist-actions label{margin-inline-end:4px}.watchlist-actions .field{max-width:190px}.watchlist-actions .section-help{margin:0}
