@@ -79,11 +79,13 @@ export default {
     if (url.pathname === "/openapi.json" && request.method === "GET") return json(OPENAPI);
     if (url.pathname.startsWith("/media/") && request.method === "GET") {
       const cache = caches.default;
-      const cached = await cache.match(request);
+      const cacheRequest = new Request(new URL(url.pathname + "?v=2", url.origin), request);
+      const cached = await cache.match(cacheRequest);
       if (cached) return cached;
       let key;
       try {
-        key = decodeURIComponent(url.pathname.slice("/media/".length));
+        const mediaPath = url.pathname.slice("/media/".length);
+        key = decodeURIComponent(mediaPath.startsWith("v2/") ? mediaPath.slice(3) : mediaPath);
       } catch {
         return new Response("Not found", { status: 404 });
       }
@@ -101,7 +103,7 @@ export default {
         "x-content-type-options": "nosniff",
         "cache-control": "public, max-age=31536000, immutable"
       }});
-      await cache.put(request, response.clone());
+      await cache.put(cacheRequest, response.clone());
       return response;
     }
     if (url.pathname.startsWith("/api/")) {
