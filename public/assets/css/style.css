@@ -174,3 +174,25 @@
     padding:11px 12px;
   }
 }
+
+
+/* MCP integration token management */
+.mcp-token-form{display:grid;grid-template-columns:minmax(0,2fr) minmax(130px,1fr) auto;gap:10px;align-items:end;margin:14px 0}
+.mcp-token-form label{display:grid;gap:6px;font-size:12px}
+.mcp-token-created{margin:14px 0;padding:13px;border:1px solid var(--line);border-radius:11px;background:var(--soft)}
+.mcp-token-created[hidden]{display:none}
+.mcp-token-created strong{display:block}
+.mcp-token-created p{font-size:12px;color:var(--muted);line-height:1.8}
+.mcp-token-secret{display:flex;align-items:center;gap:8px;min-width:0}
+.mcp-token-secret code{display:block;flex:1;min-width:0;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff;overflow-wrap:anywhere;user-select:all;direction:ltr;text-align:left}
+.mcp-token-list-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:18px}
+.mcp-token-list-head h4{margin:0;font-size:14px}
+.mcp-token-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.mcp-token-main{display:grid;gap:4px;min-width:0}
+.mcp-token-main>strong{font-size:13px;overflow-wrap:anywhere}
+.mcp-token-main small{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.mcp-token-state{font-size:11px;width:max-content;padding:2px 8px;border-radius:20px}
+.mcp-token-state.active{background:#e8f7ed;color:#16733a}
+.mcp-token-state.inactive{background:#f1f2f4;color:#697386}
+.mcp-token-row .btn{flex-shrink:0}
+@media(max-width:720px){.mcp-token-form{grid-template-columns:1fr}.mcp-token-form .btn{width:100%}.mcp-token-row{align-items:flex-start;flex-direction:column}.mcp-token-row .btn{width:100%}.mcp-token-secret{align-items:stretch;flex-direction:column}.mcp-token-secret .btn{width:100%}}

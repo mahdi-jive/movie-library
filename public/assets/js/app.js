@@ -45,7 +45,7 @@ function activateAdminTab(tab,push=false){
  const labels={overview:['داشبورد','نمای کلی و آمار کتابخانه'],films:['مدیریت فیلم‌ها','جستجو، ثبت و سازمان‌دهی فیلم‌ها'],tmdb:['جستجو و ورود از TMDB','دریافت اطلاعات فیلم از پایگاه TMDB'],comments:['نظرات کاربران','بررسی و مدیریت نظرات ثبت‌شده'],data:['مدیریت داده‌ها','ورود و خروجی اطلاعات کتابخانه'],quality:['کنترل کیفیت','بررسی کامل بودن اطلاعات، لینک‌ها و تصاویر'],settings:['تنظیمات سایت','تنظیمات عمومی و اتصال سرویس‌ها']};
  $('#admin-heading').textContent=labels[tab][0];$('#admin-caption').textContent=labels[tab][1];$('#new-film').classList.toggle('hidden',!films);
  const state=new URLSearchParams(location.search);if(tab==='films')state.delete('tab');else state.set('tab',tab);history[push?'pushState':'replaceState']({},'',location.pathname+'?'+state.toString());
- layout.classList.remove('sidebar-open');if(dashboard)loadStats();if(comments)loadAdminComments();if(dataTab)loadEntities();if(qualityTab)loadQuality();if(settingsTab)loadSiteSettings();
+ layout.classList.remove('sidebar-open');if(dashboard)loadStats();if(comments)loadAdminComments();if(dataTab)loadEntities();if(qualityTab)loadQuality();if(settingsTab){loadSiteSettings();loadMcpTokens();}
 }
 document.querySelectorAll('[data-nav-parent]').forEach(b=>b.addEventListener('click',()=>{
  const group=b.closest('[data-nav-group]');
@@ -289,6 +289,56 @@ async function loadSiteSettings(){
   host.innerHTML=data.settings.map(item=>'<div class="tool-setting tool-wide"><label>'+esc(item.label)+'<input class="field" type="'+(item.secret?'password':'text')+'" autocomplete="off" data-setting-key="'+esc(item.key)+'" maxlength="4096" placeholder="'+(item.configured?'برای تغییر، مقدار جدید را وارد کنید':'مقدار اختیاری؛ در صورت نیاز وارد کنید')+'"></label><small class="section-help">وضعیت: '+(item.configured?'تنظیم شده':'خالی')+' · منبع: '+sourceLabel[item.source]+'</small><label class="section-help"><input type="checkbox" data-reset-key="'+esc(item.key)+'"> حذف مقدار دیتابیس و بازگشت به پیش‌فرض Cloudflare</label></div>').join('');
  }catch(e){host.textContent=e.message}
 }
+
+function mcpDate(timestamp){
+ if(!timestamp)return '—';
+ return new Date(Number(timestamp)*1000).toLocaleString('fa-IR',{dateStyle:'medium',timeStyle:'short'});
+}
+async function loadMcpTokens(){
+ const host=$('#mcp-token-list'),status=$('#mcp-token-status');
+ if(!host)return;
+ host.textContent='در حال دریافت اتصال‌ها...';
+ try{
+  const data=await adminJson('/api/admin/integrations/tokens');
+  const now=Math.floor(Date.now()/1000);
+  if(!data.tokens?.length){host.innerHTML='<p class="section-help">هنوز توکنی ساخته نشده است.</p>';return}
+  host.innerHTML=data.tokens.map(item=>{
+   const expired=Number(item.expires_at)<=now,revoked=!!item.revoked_at;
+   const state=revoked?'لغوشده':expired?'منقضی‌شده':'فعال';
+   const stateClass=revoked||expired?'inactive':'active';
+   return '<article class="mcp-token-row"><div class="mcp-token-main"><strong>'+esc(item.name)+'</strong><span class="mcp-token-state '+stateClass+'">'+state+'</span><small>مجوزها: '+(item.scopes||[]).map(esc).join('، ')+'</small><small>ایجاد: '+mcpDate(item.created_at)+' · انقضا: '+mcpDate(item.expires_at)+'</small><small>آخرین استفاده: '+mcpDate(item.last_used_at)+'</small></div>'+(revoked||expired?'':'<button class="btn danger" type="button" data-mcp-revoke="'+Number(item.id)+'">لغو دسترسی</button>')+'</article>';
+  }).join('');
+ }catch(e){host.textContent=e.message}
+}
+$('#mcp-token-form').onsubmit=async e=>{
+ e.preventDefault();
+ const form=e.currentTarget,button=$('#mcp-token-create'),status=$('#mcp-token-status'),created=$('#mcp-token-created');
+ const name=$('#mcp-token-name').value.trim(),expiresInDays=Number($('#mcp-token-expiry').value);
+ button.disabled=true;status.textContent='در حال ساخت توکن...';created.hidden=true;
+ try{
+  const data=await adminJson('/api/admin/integrations/tokens',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name,expiresInDays})});
+  $('#mcp-token-secret').textContent=data.token;
+  created.hidden=false;status.textContent='توکن با موفقیت ساخته شد. آن را همین حالا کپی کنید.';
+  form.reset();$('#mcp-token-expiry').value='90';
+  await loadMcpTokens();
+ }catch(error){status.textContent=error.message}
+ finally{button.disabled=false}
+};
+$('#mcp-token-copy').onclick=async()=>{
+ const token=$('#mcp-token-secret').textContent,status=$('#mcp-token-status');
+ try{await navigator.clipboard.writeText(token);status.textContent='توکن کپی شد.'}
+ catch{status.textContent='کپی خودکار ممکن نیست؛ توکن را با لمس طولانی انتخاب و کپی کنید.'}
+};
+$('#mcp-token-reload').onclick=loadMcpTokens;
+$('#mcp-token-list').addEventListener('click',async e=>{
+ const button=e.target.closest('[data-mcp-revoke]');if(!button)return;
+ const id=Number(button.dataset.mcpRevoke);
+ if(!Number.isSafeInteger(id)||id<=0||!confirm('دسترسی این اتصال فوراً لغو شود؟'))return;
+ button.disabled=true;
+ try{await adminJson('/api/admin/integrations/tokens/'+id,{method:'DELETE'});$('#mcp-token-status').textContent='دسترسی اتصال لغو شد.';await loadMcpTokens()}
+ catch(error){$('#mcp-token-status').textContent=error.message;button.disabled=false}
+});
+
 $('#reload-site-settings').onclick=loadSiteSettings;
 $('#save-site-settings').onclick=async()=>{
  const button=$('#save-site-settings'),status=$('#site-settings-status'),values={},resetKeys=[];
