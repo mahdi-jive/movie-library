@@ -41,8 +41,8 @@ async function setQueueStatus(db, filmId, status, error = null) {
     .bind(status, error ? String(error).slice(0, 300) : null, filmId).run();
 }
 
-async function processFilm(db, film) {
-  const search = await tmdbRequest({ DB: db }, "/search/movie", {
+async function processFilm(env, film) {\n  const db = env.DB;
+  const search = await tmdbRequest(env, "/search/movie", {
     query: film.title_original,
     year: film.release_year,
     language: "en-US",
@@ -105,7 +105,7 @@ export async function runFilmImageBackfill(env) {
   ).bind(BATCH_SIZE).all();
   if (!results.length) return { processed: 0, remaining: 0 };
 
-  const outcomes = await Promise.all(results.map(film => processFilm(env.DB, film)));
+  const outcomes = await Promise.all(results.map(film => processFilm(env, film)));
   const remaining = await env.DB.prepare("SELECT COUNT(*) AS count FROM film_image_backfill WHERE status='pending'").first();
   return {
     processed: outcomes.filter(x => x !== "deferred").length,
