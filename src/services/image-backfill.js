@@ -131,7 +131,7 @@ async function processFilm(env, film) {
 export async function runFilmImageBackfill(env) {
   if (!env?.DB) return { processed: 0, reason: "database_unavailable" };
   const { results = [] } = await env.DB.prepare(
-    "SELECT f.id,f.title_original,f.release_year,q.attempts FROM film_image_backfill q JOIN films f ON f.id=q.film_id WHERE q.status='pending' ORDER BY f.release_year,f.id LIMIT ?"
+    "SELECT f.id,f.title_original,f.release_year,q.attempts FROM film_image_backfill q JOIN films f ON f.id=q.film_id WHERE q.status='pending' ORDER BY f.release_year DESC,f.id DESC LIMIT ?"
   ).bind(BATCH_SIZE).all();
   if (!results.length) return { processed: 0, remaining: 0 };
 
