@@ -90,9 +90,13 @@ export default {
       if (!key || key.includes("..") || key.startsWith("/")) return new Response("Not found", { status: 404 });
       const image = await env.DB.prepare("SELECT b.data,i.mime_type,i.size_bytes FROM film_image_blobs b JOIN film_images i ON i.object_key=b.object_key WHERE b.object_key=?").bind(key).first();
       if (!image) return new Response("Not found", { status: 404 });
-      const response = new Response(image.data, { headers: {
+      const bytes = new Uint8Array(image.data);
+      if (!bytes.byteLength || bytes.byteLength !== Number(image.size_bytes)) {
+        return new Response("Invalid image data", { status: 500 });
+      }
+      const response = new Response(bytes.slice(), { headers: {
         "content-type": image.mime_type,
-        "content-length": String(image.size_bytes),
+        "content-length": String(bytes.byteLength),
         "etag": '"'+key+'"',
         "x-content-type-options": "nosniff",
         "cache-control": "public, max-age=31536000, immutable"
