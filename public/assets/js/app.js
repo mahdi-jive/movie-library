@@ -47,7 +47,13 @@ function activateAdminTab(tab,push=false){
  const state=new URLSearchParams(location.search);if(tab==='films')state.delete('tab');else state.set('tab',tab);history[push?'pushState':'replaceState']({},'',location.pathname+'?'+state.toString());
  layout.classList.remove('sidebar-open');if(dashboard)loadStats();if(comments)loadAdminComments();if(dataTab)loadEntities();if(qualityTab)loadQuality();if(settingsTab)loadSiteSettings();
 }
-document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>activateAdminTab(b.dataset.tab,true)));
+document.querySelectorAll('[data-nav-parent]').forEach(b=>b.addEventListener('click',()=>{
+ const group=b.closest('[data-nav-group]');
+ if(!group)return;
+ const expanded=group.classList.toggle('expanded');
+ b.setAttribute('aria-expanded',String(expanded));
+}));
+document.querySelectorAll('[data-tab]:not([data-nav-parent])').forEach(b=>b.addEventListener('click',()=>activateAdminTab(b.dataset.tab,true)));
 $('#sidebar-collapse').onclick=()=>{const layout=document.querySelector('.admin-layout');if(window.matchMedia('(max-width: 850px)').matches){layout.classList.remove('sidebar-open');}else{layout.classList.toggle('sidebar-collapsed');}};
 $('#sidebar-open').onclick=()=>document.querySelector('.admin-layout').classList.add('sidebar-open');
 $('#sidebar-backdrop').onclick=()=>document.querySelector('.admin-layout').classList.remove('sidebar-open');
