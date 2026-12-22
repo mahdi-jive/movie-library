@@ -373,6 +373,10 @@ async function api(request, env, url) {
     if(!Array.isArray(b.genres)||!b.genres.every(x=>validText(x,80,true))||(b.actors!==undefined&&(!Array.isArray(b.actors)||!b.actors.every(x=>validText(x,120,true)))))return json({error:"ژانرها و بازیگران باید به‌صورت متن معتبر ارسال شوند."},400);
     const genres=uniqueNames(b.genres),actors=uniqueNames(b.actors),primary=String(b.primary_genre||genres[0]||"").trim(),links=normalizeLinks(b.links),awards=normalizeAwards(b.awards);
     const fieldError=validateFilmFields(b);if(fieldError)return json({error:fieldError},400);
+    const tmdbId=b.tmdb_id==null||b.tmdb_id===""?null:Number(b.tmdb_id),tmdbVoteAverage=b.tmdb_vote_average==null||b.tmdb_vote_average===""?null:Number(b.tmdb_vote_average),tmdbVoteCount=b.tmdb_vote_count==null||b.tmdb_vote_count===""?null:Number(b.tmdb_vote_count);
+    if(tmdbId!==null&&(!Number.isSafeInteger(tmdbId)||tmdbId<=0))return json({error:"شناسه TMDB معتبر نیست."},400);
+    if(tmdbVoteAverage!==null&&(!Number.isFinite(tmdbVoteAverage)||tmdbVoteAverage<0||tmdbVoteAverage>10))return json({error:"امتیاز TMDB معتبر نیست."},400);
+    if(tmdbVoteCount!==null&&(!Number.isSafeInteger(tmdbVoteCount)||tmdbVoteCount<0))return json({error:"تعداد رأی TMDB معتبر نیست."},400);
     if(b.is_animation===true) return json({error:"ثبت فیلم انیمیشنی مجاز نیست."},400);
     if(!genres.length||norm(genres[0])!==norm(primary)) return json({error:"حداقل یک ژانر لازم است و ژانر اول باید ژانر اصلی باشد."},400);
     if(["romance","romantic","عاشقانه"].includes(norm(primary))) return json({error:"ژانر اصلی عاشقانه قابل قبول نیست."},400);
@@ -381,7 +385,7 @@ async function api(request, env, url) {
     if(b.imdb_url) { try { const u=new URL(b.imdb_url); if(u.protocol!=="https:"||u.hostname!=="www.imdb.com"||!/^\/title\/tt[0-9]+\/?$/.test(u.pathname)) throw new Error("invalid"); } catch { return json({error:"لینک IMDb معتبر نیست."},400); } }
     try {
       const director=String(b.director||"").trim(),directorId=director?await resolveNamedId(env.DB,"directors",director):null;
-      const ins=await env.DB.prepare("INSERT INTO films(title_fa,title_original,release_year,imdb_rating,imdb_url,director_id,country,runtime_minutes,dubbed_fa,synopsis,is_animation) VALUES(?,?,?,?,?,?,?,?,?,?,0)").bind(b.title_fa.trim(),b.title_original.trim(),Number(b.release_year),Number(b.imdb_rating),b.imdb_url||null,directorId,b.country||null,b.runtime_minutes||null,["yes","no","unknown"].includes(b.dubbed_fa)?b.dubbed_fa:"unknown",b.synopsis||null).run();
+      const ins=await env.DB.prepare("INSERT INTO films(title_fa,title_original,release_year,imdb_rating,imdb_url,director_id,country,runtime_minutes,dubbed_fa,synopsis,is_animation,tmdb_id,tmdb_vote_average,tmdb_vote_count) VALUES(?,?,?,?,?,?,?,?,?,?,0,?,?,?)").bind(b.title_fa.trim(),b.title_original.trim(),Number(b.release_year),Number(b.imdb_rating),b.imdb_url||null,directorId,b.country||null,b.runtime_minutes||null,["yes","no","unknown"].includes(b.dubbed_fa)?b.dubbed_fa:"unknown",b.synopsis||null,tmdbId,tmdbVoteAverage,tmdbVoteCount).run();
       const id=ins.meta.last_row_id;
       for(let i=0;i<genres.length;i++){const entityId=await resolveNamedId(env.DB,"genres",genres[i]);await env.DB.prepare("INSERT INTO film_genres(film_id,genre_id,is_primary) VALUES(?,?,?)").bind(id,entityId,norm(genres[i])===norm(primary)?1:0).run();}
       for(let i=0;i<actors.length;i++){const entityId=await resolveNamedId(env.DB,"actors",actors[i]);await env.DB.prepare("INSERT INTO film_actors(film_id,actor_id,position) VALUES(?,?,?)").bind(id,entityId,i+1).run();}
@@ -405,7 +409,11 @@ async function api(request, env, url) {
     const existing=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(id).first();if(!existing)return json({error:"فیلم پیدا نشد."},404);
     try{
       const director=String(b.director||"").trim(),directorId=director?await resolveNamedId(env.DB,"directors",director):null;
-      await env.DB.prepare("UPDATE films SET title_fa=?,title_original=?,release_year=?,imdb_rating=?,imdb_url=?,director_id=?,country=?,dubbed_fa=?,synopsis=? WHERE id=?").bind(b.title_fa.trim(),b.title_original.trim(),Number(b.release_year),Number(b.imdb_rating),b.imdb_url||null,directorId,b.country||null,["yes","no","unknown"].includes(b.dubbed_fa)?b.dubbed_fa:"unknown",b.synopsis||null,id).run();
+      const tmdbId=b.tmdb_id===undefined?null:(b.tmdb_id===""||b.tmdb_id===null?null:Number(b.tmdb_id)),tmdbVoteAverage=b.tmdb_vote_average===undefined?null:(b.tmdb_vote_average===""||b.tmdb_vote_average===null?null:Number(b.tmdb_vote_average)),tmdbVoteCount=b.tmdb_vote_count===undefined?null:(b.tmdb_vote_count===""||b.tmdb_vote_count===null?null:Number(b.tmdb_vote_count));
+      if(tmdbId!==null&&(!Number.isSafeInteger(tmdbId)||tmdbId<=0))return json({error:"شناسه TMDB معتبر نیست."},400);
+      if(tmdbVoteAverage!==null&&(!Number.isFinite(tmdbVoteAverage)||tmdbVoteAverage<0||tmdbVoteAverage>10))return json({error:"امتیاز TMDB معتبر نیست."},400);
+      if(tmdbVoteCount!==null&&(!Number.isSafeInteger(tmdbVoteCount)||tmdbVoteCount<0))return json({error:"تعداد رأی TMDB معتبر نیست."},400);
+      await env.DB.prepare("UPDATE films SET title_fa=?,title_original=?,release_year=?,imdb_rating=?,imdb_url=?,director_id=?,country=?,dubbed_fa=?,synopsis=?,tmdb_id=COALESCE(?,tmdb_id),tmdb_vote_average=COALESCE(?,tmdb_vote_average),tmdb_vote_count=COALESCE(?,tmdb_vote_count) WHERE id=?").bind(b.title_fa.trim(),b.title_original.trim(),Number(b.release_year),Number(b.imdb_rating),b.imdb_url||null,directorId,b.country||null,["yes","no","unknown"].includes(b.dubbed_fa)?b.dubbed_fa:"unknown",b.synopsis||null,tmdbId,tmdbVoteAverage,tmdbVoteCount,id).run();
       await env.DB.prepare("DELETE FROM film_genres WHERE film_id=?").bind(id).run();
       await env.DB.prepare("DELETE FROM film_actors WHERE film_id=?").bind(id).run();
       for(let i=0;i<genres.length;i++){const entityId=await resolveNamedId(env.DB,"genres",genres[i]);await env.DB.prepare("INSERT INTO film_genres(film_id,genre_id,is_primary) VALUES(?,?,?)").bind(id,entityId,norm(genres[i])===norm(primary)?1:0).run();}
