@@ -153,7 +153,21 @@ async function adminTools(request, env, url, user) {
   if (path.startsWith("/api/admin/tmdb/")) {
     if (!has("films.create") && !has("films.update")) return json({ error: "دسترسی مدیریتی لازم است." }, 403);
     if (path === "/api/admin/tmdb/status" && request.method === "GET") {
-      return json({ configured: !!String(env.TMDB_ACCESS_TOKEN || env.TMDB_API_KEY || "").trim() });
+      const saved = await env.DB.prepare("SELECT value FROM app_settings WHERE key='tmdb_access_token'").first();
+      return json({ configured: !!String(saved?.value || env.TMDB_ACCESS_TOKEN || env.TMDB_API_KEY || "").trim() });
+    }
+    if (path === "/api/admin/tmdb/settings" && request.method === "POST") {
+      if (!has("films.update")) return json({ error: "مجوز تغییر تنظیمات را ندارید." }, 403);
+      const body = await request.json().catch(() => null);
+      const token = typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
+      if (token.length > 4096) return json({ error: "توکن واردشده معتبر نیست." }, 400);
+      if (token && !/^[A-Za-z0-9._-]{40,4096}$/.test(token)) return json({ error: "ساختار توکن TMDB معتبر نیست." }, 400);
+      if (token) {
+        await env.DB.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('tmdb_access_token',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(token).run();
+      } else {
+        await env.DB.prepare("DELETE FROM app_settings WHERE key='tmdb_access_token'").run();
+      }
+      return json({ ok: true, configured: !!token });
     }
     if (path === "/api/admin/tmdb/search" && request.method === "GET") {
       const query = (url.searchParams.get("query") || "").trim().slice(0, 120);
