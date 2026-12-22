@@ -2,7 +2,7 @@ import { json, norm } from "../lib/http.js";
 import { getSetting, getSettings, saveSettings } from "../services/settings.js";
 import { tmdbRequest } from "../services/tmdb.js";
 import { runContentReview, getContentReviewStatus } from "../services/content-review.js";
-import { runFilmImageBackfill } from "../services/image-backfill.js";
+import { runFilmImageBackfill, getFilmImageBackfillStatus } from "../services/image-backfill.js";
 import {
   validText, validateFilmFields, uniqueNames, normalizeLinks, normalizeAwards
 } from "../domain/film.js";
@@ -175,7 +175,8 @@ async function adminTools(request, env, url, user) {
 
   if (path === "/api/admin/content-automation" && request.method === "GET") {
     if (!has("films.create")) return json({ error: "دسترسی مدیریتی لازم است." }, 403);
-    return json(await getContentReviewStatus(env), 200, { "cache-control": "no-store" });
+    const [review, images] = await Promise.all([getContentReviewStatus(env), getFilmImageBackfillStatus(env)]);
+    return json({ ...review, images }, 200, { "cache-control": "no-store" });
   }
 
   if (path === "/api/admin/content-automation/run" && request.method === "POST") {
@@ -186,7 +187,8 @@ async function adminTools(request, env, url, user) {
     ]);
     await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)")
       .bind("content_automation_manual_run:by:" + user.id).run();
-    return json({ ok: true, images, review, status: await getContentReviewStatus(env) });
+    const [status, imageStatus] = await Promise.all([getContentReviewStatus(env), getFilmImageBackfillStatus(env)]);
+    return json({ ok: true, images, review, status, imageStatus });
   }
 
   if (path.startsWith("/api/admin/tmdb/")) {
