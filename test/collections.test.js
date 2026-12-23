@@ -171,7 +171,9 @@ test("film and collection deletion remove their memberships",async()=>{
   assert.equal((await call(db,"/api/collections/12/films/1","DELETE",owner)).status,200);
   assert.equal(db.memberships.length,0);
   db.memberships=[{collection_id:12,film_id:1,sort_order:0}];
-  assert.equal((await call(db,"/api/collections/12","DELETE",owner)).status,200);
+  assert.equal(db.collections.length,1,"deleting a film must not delete its parent collection");
+  const deleteCollection=await call(db,"/api/collections/12","DELETE",owner);
+  assert.equal(deleteCollection.status,200,await deleteCollection.text());
   assert.equal(db.collections.length,0);
   assert.equal(db.memberships.length,0);
 });
