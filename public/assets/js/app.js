@@ -46,7 +46,7 @@ function activateAdminTab(tab,push=false){
  const labels={overview:['داشبورد','نمای کلی و آمار کتابخانه'],films:['مدیریت فیلم‌ها','جستجو، ثبت و سازمان‌دهی فیلم‌ها'],tmdb:['جستجو و ورود از TMDB','دریافت اطلاعات فیلم از پایگاه TMDB'],comments:['نظرات کاربران','بررسی و مدیریت نظرات ثبت‌شده'],data:['مدیریت داده‌ها','ورود و خروجی اطلاعات کتابخانه'],quality:['کنترل کیفیت','بررسی کامل بودن اطلاعات، لینک‌ها و تصاویر'],settings:['تنظیمات سایت','تنظیمات عمومی و اتصال سرویس‌ها']};
  $('#admin-heading').textContent=labels[tab][0];$('#admin-caption').textContent=labels[tab][1];$('#new-film').classList.toggle('hidden',!films);
  const state=new URLSearchParams(location.search);if(tab==='films')state.delete('tab');else state.set('tab',tab);history[push?'pushState':'replaceState']({},'',location.pathname+'?'+state.toString());
- layout.classList.remove('sidebar-open');if(dashboard)loadStats();if(comments)loadAdminComments();if(dataTab)loadEntities();if(qualityTab)loadQuality();if(settingsTab){loadSiteSettings();loadMcpTokens();}
+ setAdminSidebarOpen(false);if(dashboard)loadStats();if(comments)loadAdminComments();if(dataTab)loadEntities();if(qualityTab)loadQuality();if(settingsTab){loadSiteSettings();loadMcpTokens();}
 }
 document.querySelectorAll('[data-nav-parent]').forEach(b=>b.addEventListener('click',()=>{
  const group=b.closest('[data-nav-group]');
