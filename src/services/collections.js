@@ -50,7 +50,8 @@ export async function collectionRoutes(request,env,url,user){
     const item=await db.prepare("SELECT * FROM user_collections WHERE id=? AND user_id=?").bind(result.meta.last_row_id,user.id).first();
     return json({collection:item},201);
   }
-  const filmPath=url.pathname.match(/^\/api\/collections\/(\d+)\/films\/(\d+)$/);\n  const match=url.pathname.match(/^\/api\/collections\/(\d+|[A-Za-z0-9_-]{12,32})(?:\/(films|reorder))?$/);
+  const filmPath=url.pathname.match(/^\/api\/collections\/(\d+)\/films\/(\d+)$/);
+  const match=url.pathname.match(/^\/api\/collections\/(\d+|[A-Za-z0-9_-]{12,32})(?:\/(films|reorder))?$/);
   const publicMatch=url.pathname.match(/^\/api\/public\/collections\/([A-Za-z0-9_-]{12,32})$/);
   if(publicMatch && request.method==="GET"){
     const collection=await db.prepare("SELECT id,title,description,is_public,slug,created_at,updated_at FROM user_collections WHERE slug=? AND is_public=1").bind(publicMatch[1]).first();
