@@ -197,3 +197,78 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ui-brand); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+
+/* Content spacing: prevent headings, helper text and controls from touching card edges. */
+.mood-discovery,
+.my-watchlist {
+  padding: clamp(14px, 2vw, 20px);
+}
+.mood-discovery > .mood-heading,
+.my-watchlist > .mood-heading {
+  margin: 0 0 14px;
+}
+.mood-discovery > .section-help,
+.my-watchlist > .section-help {
+  margin: 12px 2px 0;
+  line-height: 1.8;
+}
+.mood-options,
+.watchlist-filters {
+  padding: 2px 0;
+  margin-block: 12px;
+}
+.mood-options { gap: 9px; }
+.mood-options .btn,
+.watchlist-filters .btn { max-width: 100%; }
+.tmdb-panel > h3,
+.tmdb-panel > .section-help,
+.tool-panel > h3,
+.tool-panel > .section-help {
+  margin-inline: 2px;
+}
+.tmdb-panel .tmdb-search-form,
+.tmdb-panel .tmdb-discover-form {
+  padding: 2px;
+}
+.tmdb-result-body {
+  padding: 2px 3px;
+}
+.tmdb-result-body p,
+.tmdb-result-body small {
+  overflow-wrap: anywhere;
+}
+.tmdb-detail-card > div {
+  padding: 2px 4px;
+}
+.modalbody > :first-child,
+.modalbody > p:first-child {
+  margin-top: 0;
+}
+.modalbody > :last-child { margin-bottom: 0; }
+.modalbody .formgrid { padding: 2px 1px; }
+.formfield,
+.formgrid label {
+  min-width: 0;
+}
+.formfield label,
+.formgrid label {
+  line-height: 1.8;
+}
+.detail-section > p,
+.detail-section .detail-copy {
+  padding-inline: 2px;
+}
+.detail-section > h3 { padding-inline: 2px; }
+.tool-panel > :not(:first-child) { margin-top: 10px; }
+.tool-panel > .tool-grid,
+.tool-panel > .quality-grid { margin-top: 14px; }
+@media (max-width: 600px) {
+  .mood-discovery,
+  .my-watchlist { padding: 13px 12px; }
+  .tmdb-result { padding: 11px; }
+  .tmdb-result-body { padding: 1px 2px; }
+  .tmdb-detail-card { padding: 12px; }
+  .tool-panel { padding: 14px 12px; }
+  .modalbody { padding: 16px 14px; }
+}
