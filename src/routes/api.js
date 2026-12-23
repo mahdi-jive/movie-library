@@ -168,21 +168,18 @@ async function api(request, env, url) {
     const selected=moods[mood];
     if(!selected)return json({error:"حال‌وهوای انتخاب‌شده معتبر نیست."},400);
     const patterns=selected.patterns.map(value=>"%"+value.toLowerCase()+"%");
-    const rankedPlaceholders=patterns.map(()=> "LOWER(ranked_g.name) LIKE ?").join(" OR ");
     const matchPlaceholders=patterns.map(()=> "LOWER(g.name) LIKE ?").join(" OR ");
     const rows=await env.DB.prepare(`
-      SELECT f.*,d.name AS director,
-        (SELECT COUNT(*) FROM film_genres ranked_fg JOIN genres ranked_g ON ranked_g.id=ranked_fg.genre_id
-          WHERE ranked_fg.film_id=f.id AND (${rankedPlaceholders})) AS mood_match_count
+      SELECT f.*,d.name AS director
       FROM films f
       LEFT JOIN directors d ON d.id=f.director_id
       WHERE EXISTS(
         SELECT 1 FROM film_genres fg JOIN genres g ON g.id=fg.genre_id
         WHERE fg.film_id=f.id AND (${matchPlaceholders})
       )
-      ORDER BY mood_match_count DESC,RANDOM()
+      ORDER BY RANDOM()
       LIMIT 12
-    `).bind(...patterns,...patterns).all();
+    `).bind(...patterns).all();
     return json({mood,label:selected.label,items:await hydrateFilmList(env.DB,rows.results||[])});
   }
   const similarFilmPath=url.pathname.match(/^\/api\/v1\/films\/(\d+)\/similar$/);
@@ -211,41 +208,57 @@ async function api(request, env, url) {
   }
   if(url.pathname==="/api/recommendations/next" && request.method==="GET"){
     if(!can(user,"recommendations.use"))return json({error:"برای دریافت پیشنهاد فیلم ابتدا وارد حساب کاربری شوید."},401);
+    const excludeId=Math.max(0,Number(url.searchParams.get("exclude"))||0);
     const film=await env.DB.prepare(`
-      SELECT f.*,d.name AS director,
-        (
-          SELECT COALESCE(SUM(
-            (CASE WHEN seed.director_id IS NOT NULL AND seed.director_id=f.director_id THEN 4 ELSE 0 END)
-            + (SELECT COUNT(*) FROM film_genres candidate_genre
-               JOIN film_genres seed_genre ON seed_genre.genre_id=candidate_genre.genre_id
-               WHERE candidate_genre.film_id=f.id AND seed_genre.film_id=seed.id)*3
-            + (SELECT COUNT(*) FROM film_actors candidate_actor
-               JOIN film_actors seed_actor ON seed_actor.actor_id=candidate_actor.actor_id
-               WHERE candidate_actor.film_id=f.id AND seed_actor.film_id=seed.id)*2
-          ),0)
-          FROM films seed
-          WHERE seed.id IN (
-            SELECT film_id FROM film_ratings WHERE user_id=? AND rating>=7
-            UNION
-            SELECT film_id FROM user_watchlist WHERE user_id=? AND status='watched'
-          ) AND seed.id<>f.id
-        ) AS taste_score
-      FROM films f
-      LEFT JOIN directors d ON d.id=f.director_id
-      WHERE NOT EXISTS (
-        SELECT 1 FROM user_film_recommendation_states s
-        WHERE s.user_id=? AND s.film_id=f.id
-          AND (s.state IN ('seen','never') OR (s.state='skipped' AND s.updated_at>=datetime('now','-30 days')))
+      WITH eligible_films AS (
+        SELECT f.*,d.name AS director
+        FROM films f
+        LEFT JOIN directors d ON d.id=f.director_id
+        WHERE NOT EXISTS (
+          SELECT 1 FROM user_film_recommendation_states s
+          WHERE s.user_id=? AND s.film_id=f.id
+            AND (s.state IN ('seen','never') OR (s.state='skipped' AND s.updated_at>=datetime('now','-30 days')))
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM user_watchlist w
+          WHERE w.user_id=? AND w.film_id=f.id AND w.status IN ('watched','never')
+        )
+        AND (?=0 OR f.id<>?)
+        ORDER BY f.imdb_rating DESC,f.release_year DESC
+        LIMIT 250
+      ),
+      candidate_films AS (
+        SELECT * FROM eligible_films
+        ORDER BY RANDOM()
+        LIMIT 60
+      ),
+      scored_films AS (
+        SELECT candidate_films.*,
+          (
+            SELECT COALESCE(SUM(
+              (CASE WHEN seed.director_id IS NOT NULL AND seed.director_id=candidate_films.director_id THEN 4 ELSE 0 END)
+              + (SELECT COUNT(*) FROM film_genres candidate_genre
+                 JOIN film_genres seed_genre ON seed_genre.genre_id=candidate_genre.genre_id
+                 WHERE candidate_genre.film_id=candidate_films.id AND seed_genre.film_id=seed.id)*3
+              + (SELECT COUNT(*) FROM film_actors candidate_actor
+                 JOIN film_actors seed_actor ON seed_actor.actor_id=candidate_actor.actor_id
+                 WHERE candidate_actor.film_id=candidate_films.id AND seed_actor.film_id=seed.id)*2
+            ),0)
+            FROM films seed
+            WHERE seed.id IN (
+              SELECT film_id FROM film_ratings WHERE user_id=? AND rating>=7
+              UNION
+              SELECT film_id FROM user_watchlist WHERE user_id=? AND status='watched'
+            ) AND seed.id<>candidate_films.id
+          ) AS taste_score
+        FROM candidate_films
       )
-      AND NOT EXISTS (
-        SELECT 1 FROM user_watchlist w
-        WHERE w.user_id=? AND w.film_id=f.id AND w.status IN ('watched','never')
-      )
+      SELECT * FROM scored_films
       ORDER BY taste_score DESC,
-        CASE WHEN taste_score>0 THEN f.imdb_rating ELSE 0 END DESC,
+        CASE WHEN taste_score>0 THEN imdb_rating ELSE 0 END DESC,
         RANDOM()
       LIMIT 1
-    `).bind(user.id,user.id,user.id,user.id).first();
+    `).bind(user.id,user.id,excludeId,excludeId,user.id,user.id).first();
     if(!film)return json({film:null,message:"فعلاً فیلم تازه‌ای برای پیشنهاد باقی نمانده است."});
     const [item]=await hydrateFilmList(env.DB,[film]);
     return json({film:item});

@@ -1,5 +1,6 @@
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let me=null,adminPage=1,editingId=null,tagValues={genres:[],actors:[]},pendingImages=[],pendingImageUrls=[],filmLinksCache=[],filmAwardsCache=[];
+const savedWatchlistIds=new Set();
 const login=$('#login-modal'),registerModal=$('#register-modal'),filmModal=$('#film-modal'),linksModal=$('#links-modal'),awardsModal=$('#awards-modal');
 
 const accountModal=$('#account-modal');
@@ -22,8 +23,8 @@ $('#register-form').onsubmit=async e=>{e.preventDefault();const form=e.currentTa
 $('#login-open').onclick=()=>login.showModal();$('#account-open').onclick=openAccount;$('#account-close').onclick=()=>accountModal.close();$('#login-close').onclick=()=>login.close();$('#film-close').onclick=()=>filmModal.close();$('#film-cancel').onclick=()=>filmModal.close();$('#links-close').onclick=()=>linksModal.close();$('#links-cancel').onclick=()=>linksModal.close();$('#awards-close').onclick=()=>awardsModal.close();$('#awards-cancel').onclick=()=>awardsModal.close();
 function fa(n){return Number(n||0).toLocaleString('fa-IR')}
 function yearBadge(n){const year=Number(n);return '<span class="year-badge">'+(Number.isFinite(year)&&year>0?year.toLocaleString('fa-IR',{useGrouping:false,maximumFractionDigits:0}):'—')+'</span>'}
-function setView(admin,watchlist=false){$('#public-view').classList.toggle('hidden',admin||watchlist);$('#watchlist-view').classList.toggle('hidden',!watchlist);$('#film-detail').classList.add('hidden');$('#admin-view').classList.toggle('hidden',!admin);$('#admin-open').classList.toggle('hidden',!me?.permissions?.includes('films.create'));$('#site-open').classList.toggle('hidden',!admin);$('#watchlist-open').classList.toggle('hidden',!me?.authenticated);$('#login-open').classList.toggle('hidden',!!me?.authenticated);$('#logout').classList.toggle('hidden',!me?.authenticated);$('#account-open').classList.toggle('hidden',!me?.authenticated||!me?.permissions?.includes('users.roles.manage'))}
-async function refreshMe(){try{const r=await fetch('/api/me',{cache:'no-store'});me=await r.json();const allowed=me.authenticated&&me.permissions?.includes('films.create');$('#user-state').textContent=me.authenticated?'وارد شده: '+(me.user?.display_name||me.user?.email):'';$('#admin-open').classList.toggle('hidden',!allowed);$('#site-open').classList.add('hidden');$('#logout').classList.toggle('hidden',!me.authenticated);$('#account-open').classList.toggle('hidden',!me.authenticated||!me.permissions?.includes('users.roles.manage'));$('#login-open').classList.toggle('hidden',!!me.authenticated);$('#watchlist-open').classList.toggle('hidden',!me.authenticated);$('#recommendation-panel').classList.toggle('hidden',me.authenticated&&!me.permissions?.includes('recommendations.use'));if(allowed){$('#admin-open').textContent='پنل مدیریت';}else if(me.authenticated){$('#user-state').textContent+=' · بدون دسترسی مدیریتی';}return allowed}catch{me={authenticated:false};return false}}
+function setView(admin,watchlist=false){$('#public-view').classList.toggle('hidden',admin||watchlist);$('#watchlist-view').classList.toggle('hidden',!watchlist);$('#film-detail').classList.add('hidden');$('#admin-view').classList.toggle('hidden',!admin);$('#admin-open').classList.toggle('hidden',!me?.permissions?.includes('films.create'));$('#site-open').classList.toggle('hidden',!admin);$('#watchlist-open').classList.toggle('hidden',!me?.authenticated);$('#login-open').classList.toggle('hidden',!!me?.authenticated);$('#logout').classList.toggle('hidden',!me?.authenticated);$('#account-open').classList.toggle('hidden',!me?.authenticated||!me?.permissions?.includes('users.roles.manage'));$('#admin-open').classList.toggle('is-current',admin);$('#admin-open').setAttribute('aria-pressed',String(admin));$('#site-open').classList.toggle('is-current',!admin&&!watchlist);}
+async function refreshMe(){try{const r=await fetch('/api/me',{cache:'no-store'});me=await r.json();const allowed=me.authenticated&&me.permissions?.includes('films.create');$('#user-state').textContent=me.authenticated?'وارد شده: '+(me.user?.display_name||me.user?.email):'';$('#admin-open').classList.toggle('hidden',!allowed);$('#site-open').classList.add('hidden');$('#logout').classList.toggle('hidden',!me.authenticated);$('#account-open').classList.toggle('hidden',!me.authenticated||!me.permissions?.includes('users.roles.manage'));$('#login-open').classList.toggle('hidden',!!me.authenticated);$('#watchlist-open').classList.toggle('hidden',!me.authenticated);$('#recommendation-panel').classList.toggle('hidden',me.authenticated&&!me.permissions?.includes('recommendations.use'));if(allowed){$('#admin-open').title='پنل مدیریت';$('#admin-open').setAttribute('aria-label','پنل مدیریت');}else if(me.authenticated){$('#user-state').textContent+=' · بدون دسترسی مدیریتی';}return allowed}catch{me={authenticated:false};return false}}
 $('#watchlist-open').onclick=async()=>{if(!me?.authenticated){login.showModal();return}setView(false,true);await loadMyWatchlist();await loadMyCollections()};$('#watchlist-back').onclick=()=>{setView(false);loadPublic()};$('#admin-open').onclick=async()=>{if(await refreshMe()){setView(true);adminPage=1;writeAdminUrl(true);await loadAdmin()}};$('#site-open').onclick=()=>{setView(false);clearAdminUrl(true);loadPublic()};
 $('#logout').onclick=async()=>{await fetch('/api/logout',{method:'POST'});me={authenticated:false};setView(false);clearAdminUrl(true);$('#user-state').textContent='';await refreshMe();await loadPublic();await loadMyWatchlist();await loadMyCollections()};
 const adminTabs=['overview','films','tmdb','comments','data','quality','settings'];
@@ -63,6 +64,9 @@ $('#sidebar-open').onclick=()=>setAdminSidebarOpen(true);
 $('#sidebar-backdrop').onclick=()=>setAdminSidebarOpen(false);
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&adminLayout.classList.contains('sidebar-open'))setAdminSidebarOpen(false)});
 let publicPage=1,publicPageSize=20,publicTotalPages=1;
+let publicDisplayMode=(()=>{try{return localStorage.getItem('movie-library-display')==='table'?'table':'cards'}catch{return 'cards'}})();
+function applyPublicDisplayMode(){const host=$('#public-films'),button=$('#public-display-toggle');if(!host||!button)return;const tableMode=publicDisplayMode==='table';host.classList.toggle('table-view',tableMode);button.innerHTML=tableMode?'<i data-lucide="layout-grid" aria-hidden="true"></i>':'<i data-lucide="table" aria-hidden="true"></i>';button.title=tableMode?'نمایش کارتی':'نمایش جدولی';button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed',String(tableMode));}
+$('#public-display-toggle').onclick=()=>{publicDisplayMode=publicDisplayMode==='table'?'cards':'table';try{localStorage.setItem('movie-library-display',publicDisplayMode)}catch{};applyPublicDisplayMode();};
 function currentPublicParams(){
  const p=new URLSearchParams(),fromUrl=new URLSearchParams(location.search),detailMode=fromUrl.has('film');
  const values={q:$('#public-q').value||(detailMode?fromUrl.get('q')||'':''),year:$('#public-year').value||(detailMode?fromUrl.get('year')||'':''),genre:$('#public-genre').value||(detailMode?fromUrl.get('genre')||'':''),dubbed:$('#public-dub').value||(detailMode?fromUrl.get('dubbed')||'':''),sort:$('#public-sort').value||(detailMode?fromUrl.get('sort')||'':'release_year_desc'),titleFa:$('#filter-title-fa').value||(detailMode?fromUrl.get('titleFa')||'':''),imdbUrl:$('#filter-imdb-url').value||(detailMode?fromUrl.get('imdbUrl')||'':''),runtimeMin:$('#filter-runtime-min').value||(detailMode?fromUrl.get('runtimeMin')||'':''),runtimeMax:$('#filter-runtime-max').value||(detailMode?fromUrl.get('runtimeMax')||'':''),titleOriginal:$('#filter-title-original').value||(detailMode?fromUrl.get('titleOriginal')||'':''),director:$('#filter-director').value||(detailMode?fromUrl.get('director')||'':''),actor:$('#filter-actor').value||(detailMode?fromUrl.get('actor')||'':''),country:$('#filter-country').value||(detailMode?fromUrl.get('country')||'':''),synopsis:$('#filter-synopsis').value||(detailMode?fromUrl.get('synopsis')||'':''),award:$('#filter-award').value||(detailMode?fromUrl.get('award')||'':''),link:$('#filter-link').value||(detailMode?fromUrl.get('link')||'':''),yearFrom:$('#filter-year-from').value||(detailMode?fromUrl.get('yearFrom')||'':''),yearTo:$('#filter-year-to').value||(detailMode?fromUrl.get('yearTo')||'':''),ratingMin:$('#filter-rating-min').value||(detailMode?fromUrl.get('ratingMin')||'':''),ratingMax:$('#filter-rating-max').value||(detailMode?fromUrl.get('ratingMax')||'':''),page:String(publicPage),pageSize:String(publicPageSize)};
@@ -85,12 +89,17 @@ function populatePublicFilters(filters,year='',genre=''){
  $('#public-year').value=year;$('#public-genre').value=genre;
 }
 let currentRecommendation=null;
+const recommendationStorageKey='movie-library:last-recommendation';
+function getLastRecommendationId(){try{return Math.max(0,Number(localStorage.getItem(recommendationStorageKey))||0)}catch{return 0}}
+function rememberRecommendation(filmId){try{localStorage.setItem(recommendationStorageKey,String(filmId))}catch{}}
 function renderRecommendation(film){
  const host=$('#recommendation-result');
  if(!film){currentRecommendation=null;host.innerHTML='<div class="recommendation-empty">فعلاً پیشنهاد تازه‌ای باقی نمانده است. بعداً دوباره سر بزنید.</div>';return}
  currentRecommendation=film;
+ rememberRecommendation(film.id);
+ const detailLink='<a class="recommendation-detail-link" href="'+esc(filmUrl(film.id))+'" data-open-film="'+esc(film.id)+'" aria-label="مشاهده جزئیات '+esc(film.title_fa)+'">';
  const image=film.primary_image_url?'<img class="recommendation-poster" src="'+esc(film.primary_image_url)+'" alt="'+esc(film.title_fa)+'">':'<div class="recommendation-poster recommendation-no-image">🎬</div>';
- host.innerHTML='<div class="recommendation-film">'+image+'<div class="recommendation-info"><h4>'+esc(film.title_fa)+' <span>('+esc(film.title_original)+')</span></h4><p>'+yearBadge(film.release_year)+' · امتیاز IMDb: '+esc(film.imdb_rating??'—')+'</p><p>'+esc((film.genres||[]).join('، '))+'</p><p>'+esc(film.synopsis||'خلاصه داستانی ثبت نشده است.')+'</p><div class="recommendation-actions"><button class="btn primary" id="recommendation-seen" type="button"><i data-lucide="check-circle"></i><span>تماشا کرده‌ام</span></button><button class="btn light" id="recommendation-skip" type="button">رد کن</button><button class="btn danger" id="recommendation-never" type="button">دیگر پیشنهاد نده</button></div></div></div>';
+ host.innerHTML='<div class="recommendation-film">'+detailLink+image+'</a><div class="recommendation-info"><h4>'+detailLink+esc(film.title_fa)+' <span>('+esc(film.title_original)+')</span></a></h4><p>'+yearBadge(film.release_year)+' · امتیاز IMDb: '+esc(film.imdb_rating??'—')+'</p><p>'+esc((film.genres||[]).join('، '))+'</p><p>'+esc(film.synopsis||'خلاصه داستانی ثبت نشده است.')+'</p><div class="recommendation-actions" role="group" aria-label="اقدام برای پیشنهاد فیلم"><button class="btn primary icon-only-action recommendation-icon-action" id="recommendation-seen" type="button" title="تماشا کرده‌ام" aria-label="تماشا کرده‌ام"><i data-lucide="check-circle" aria-hidden="true"></i></button><button class="btn light icon-only-action recommendation-icon-action" id="recommendation-skip" type="button" title="رد کردن این پیشنهاد" aria-label="رد کردن این پیشنهاد"><i data-lucide="skip-forward" aria-hidden="true"></i></button><button class="btn danger icon-only-action recommendation-icon-action" id="recommendation-never" type="button" title="دیگر پیشنهاد نده" aria-label="دیگر پیشنهاد نده"><i data-lucide="eye-off" aria-hidden="true"></i></button></div></div></div>';
  $('#recommendation-seen').onclick=()=>saveRecommendationState(film.id,'seen');
  $('#recommendation-skip').onclick=()=>saveRecommendationState(film.id,'skipped');
  $('#recommendation-never').onclick=()=>saveRecommendationState(film.id,'never');
@@ -104,8 +113,10 @@ async function loadGuestRecommendation(){
   if(!response.ok)throw new Error(data.error||'دریافت پیشنهاد فیلم ناموفق بود.');
   const films=data.items||[];
   if(!films.length){renderRecommendation(null);return}
-  const film=films[Math.floor(Math.random()*films.length)];
-  renderRecommendation(film);
+  const previousId=getLastRecommendationId();
+  const alternatives=previousId?films.filter(f=>Number(f.id)!==previousId):films;
+  const pool=alternatives.length?alternatives:films;
+  renderRecommendation(pool[Math.floor(Math.random()*pool.length)]);
  }catch(error){host.textContent=error.message}
 }
 async function loadRecommendation(){
@@ -118,7 +129,7 @@ async function loadRecommendation(){
  }
  refresh.disabled=false;
  host.textContent='در حال انتخاب فیلم...';
- try{const r=await fetch('/api/recommendations/next',{cache:'no-store'}),d=await r.json();if(!r.ok)throw new Error(d.error||'دریافت پیشنهاد ناموفق بود.');renderRecommendation(d.film)}catch(e){host.textContent=e.message}
+ try{const excludeId=getLastRecommendationId();const url='/api/recommendations/next'+(excludeId?'?exclude='+encodeURIComponent(excludeId):'');const r=await fetch(url,{cache:'no-store'}),d=await r.json();if(!r.ok)throw new Error(d.error||'دریافت پیشنهاد ناموفق بود.');if(!d.film&&excludeId){const fallback=await fetch('/api/recommendations/next',{cache:'no-store'}),fallbackData=await fallback.json();if(!fallback.ok)throw new Error(fallbackData.error||'دریافت پیشنهاد ناموفق بود.');renderRecommendation(fallbackData.film)}else renderRecommendation(d.film)}catch(e){host.textContent=e.message}
 }
 async function saveRecommendationState(filmId,state){
  if(!me?.authenticated){login.showModal();return}
@@ -126,6 +137,7 @@ async function saveRecommendationState(filmId,state){
  const buttons=$('#recommendation-result').querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
  try{const r=await fetch('/api/recommendations/'+filmId+'/state',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({state})}),d=await r.json();if(!r.ok)throw new Error(d.error||'ذخیره انتخاب انجام نشد.');await loadRecommendation()}catch(e){$('#recommendation-result').insertAdjacentHTML('beforeend','<p class="status">'+esc(e.message)+'</p>');buttons.forEach(b=>b.disabled=false)}
 }
+$('#recommendation-result').addEventListener('click',event=>{const link=event.target.closest('[data-open-film]');if(!link)return;event.preventDefault();writePublicUrl(true,link.dataset.openFilm);loadPublic()});
 $('#recommendation-refresh').onclick=loadRecommendation;
 
 async function loadPublic(){
@@ -154,10 +166,16 @@ function renderPublic(data){
  $('#public-page-info').textContent='صفحه '+fa(data.page)+' از '+fa(data.totalPages)+' · '+fa(data.items.length)+' فیلم در این صفحه';
  $('#public-page-go').value=String(data.page);$('#public-page-go').max=String(data.totalPages);
  $('#public-prev').disabled=data.page<=1;$('#public-next').disabled=data.page>=data.totalPages;
- $('#public-films').innerHTML=data.items.map(f=>{
-  const dub=f.dubbed_fa==='yes'?'<span class="dub-icon" title="دوبله فارسی دارد" aria-label="دوبله فارسی دارد">✓</span>':f.dubbed_fa==='no'?'<span class="dub-icon no" title="دوبله فارسی ندارد" aria-label="دوبله فارسی ندارد">×</span>':'<span class="dub-icon unknown" title="وضعیت دوبله نامشخص" aria-label="وضعیت دوبله نامشخص">؟</span>';
-  return '<article class="panel movie-card">'+(f.primary_image_url?'<a class="movie-poster-link" href="'+esc(filmUrl(f.id))+'" data-open-film="'+f.id+'"><img class="movie-poster" loading="lazy" decoding="async" src="'+esc(f.primary_image_url)+'" alt="پوستر '+esc(f.title_fa)+'"></a>':'<div class="movie-poster movie-poster-placeholder" aria-label="تصویر فیلم موجود نیست"><i data-lucide="clapperboard" aria-hidden="true"></i><span>تصویر موجود نیست</span></div>')+'<h3><a href="'+esc(filmUrl(f.id))+'" data-open-film="'+f.id+'">'+esc(f.title_fa)+'</a></h3><div class="original">'+esc(f.title_original)+' · '+yearBadge(f.release_year)+'</div><div class="meta"><span class="rating">★ '+Number(f.imdb_rating).toFixed(1)+'/10</span> · '+esc(f.genres?.[0]||'بدون ژانر')+'</div><div class="card-foot"><span class="subline">'+esc((f.actors||[]).slice(0,2).join('، '))+'</span>'+dub+'</div></article>'
- }).join('')||'<div class="panel empty"><b>فیلمی برای نمایش وجود ندارد</b>با تغییر جستجو یا فیلترها دوباره تلاش کنید.</div>';
+ applyPublicDisplayMode();
+ if(publicDisplayMode==='table'){
+  const rows=data.items.map(f=>'<tr><td class="public-table-title"><a href="'+esc(filmUrl(f.id))+'" data-open-film="'+f.id+'"><strong>'+esc(f.title_fa)+'</strong><span>'+esc(f.title_original)+'</span></a></td><td>'+yearBadge(f.release_year)+'</td><td>'+esc((f.genres||[]).slice(0,2).join('، ')||'—')+'</td><td><span class="rating">★ '+Number(f.imdb_rating).toFixed(1)+'</span></td><td>'+(f.dubbed_fa==='yes'?'✓':f.dubbed_fa==='no'?'×':'؟')+'</td><td><a class="btn light icon-only-action" href="'+esc(filmUrl(f.id))+'" data-open-film="'+f.id+'" title="جزئیات فیلم" aria-label="جزئیات '+esc(f.title_fa)+'"><i data-lucide="arrow-left" aria-hidden="true"></i></a></td></tr>').join('');
+  $('#public-films').innerHTML=rows?'<div class="tablewrap public-table-wrap"><table class="table public-table"><thead><tr><th>عنوان فیلم</th><th>سال</th><th>ژانر</th><th>IMDb</th><th>دوبله</th><th>جزئیات</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="panel empty"><b>فیلمی برای نمایش وجود ندارد</b>با تغییر جستجو یا فیلترها دوباره تلاش کنید.</div>';
+ }else{
+  $('#public-films').innerHTML=data.items.map(f=>{
+   const dub=f.dubbed_fa==='yes'?'<span class="dub-icon" title="دوبله فارسی دارد" aria-label="دوبله فارسی دارد">✓</span>':f.dubbed_fa==='no'?'<span class="dub-icon no" title="دوبله فارسی ندارد" aria-label="دوبله فارسی ندارد">×</span>':'<span class="dub-icon unknown" title="وضعیت دوبله نامشخص" aria-label="وضعیت دوبله نامشخص">؟</span>';
+   return '<article class="panel movie-card">'+'<button class="card-bookmark '+(savedWatchlistIds.has(Number(f.id))?'is-saved':'')+'" type="button" data-card-bookmark="'+f.id+'" aria-label="'+(savedWatchlistIds.has(Number(f.id))?'حذف از فهرست «می‌خواهم ببینم»':'افزودن به فهرست «می‌خواهم ببینم»')+'" aria-pressed="'+savedWatchlistIds.has(Number(f.id))+'"><i data-lucide="bookmark" aria-hidden="true"></i></button>'+(f.primary_image_url?'<a class="movie-poster-link" href="'+esc(filmUrl(f.id))+'" data-open-film="'+f.id+'"><img class="movie-poster" loading="lazy" decoding="async" src="'+esc(f.primary_image_url)+'" alt="پوستر '+esc(f.title_fa)+'"></a>':'<div class="movie-poster movie-poster-placeholder" aria-label="تصویر فیلم موجود نیست"><i data-lucide="clapperboard" aria-hidden="true"></i><span>تصویر موجود نیست</span></div>')+'<h3><a href="'+esc(filmUrl(f.id))+'" data-open-film="'+f.id+'">'+esc(f.title_fa)+'</a></h3><div class="original">'+esc(f.title_original)+' · '+yearBadge(f.release_year)+'</div><div class="meta"><span class="rating">★ '+Number(f.imdb_rating).toFixed(1)+'/10</span> · '+esc(f.genres?.[0]||'بدون ژانر')+'</div><div class="card-foot"><span class="subline">'+esc((f.actors||[]).slice(0,2).join('، '))+'</span>'+(f.dubbed_fa==='yes'?'<span class="dub-icon" title="دوبله فارسی دارد" aria-label="دوبله فارسی دارد">✓</span>':f.dubbed_fa==='no'?'<span class="dub-icon no" title="دوبله فارسی ندارد" aria-label="دوبله فارسی ندارد">×</span>':'<span class="dub-icon unknown" title="وضعیت دوبله نامشخص" aria-label="وضعیت دوبله نامشخص">؟</span>')+'</div></article>'
+  }).join('')||'<div class="panel empty"><b>فیلمی برای نمایش وجود ندارد</b>با تغییر جستجو یا فیلترها دوباره تلاش کنید.</div>';
+ }
 }
 let watchlistFilter='all';
 async function loadMyWatchlist(filter=watchlistFilter){
@@ -169,6 +187,8 @@ async function loadMyWatchlist(filter=watchlistFilter){
  try{
   const response=await fetch('/api/watchlist');const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'دریافت فهرست شخصی ناموفق بود');
+  savedWatchlistIds.clear();(data.items||[]).forEach(item=>savedWatchlistIds.add(Number(item.id)));
+  document.querySelectorAll('[data-card-bookmark]').forEach(button=>paintCardBookmark(button,savedWatchlistIds.has(Number(button.dataset.cardBookmark))));
   const items=(data.items||[]).filter(item=>filter==='all'||item.watchlist_status===filter);
   host.innerHTML=items.map(item=>'<article class="panel movie-card">'+(item.primary_image_url?'<a href="'+esc(filmUrl(item.id))+'" data-open-film="'+item.id+'"><img class="movie-poster" loading="lazy" src="'+esc(item.primary_image_url)+'" alt="'+esc(item.title_fa)+'"></a>':'')+'<h3><a href="'+esc(filmUrl(item.id))+'" data-open-film="'+item.id+'">'+esc(item.title_fa)+'</a></h3><div class="original">'+esc(item.title_original)+' · '+yearBadge(item.release_year)+'</div><div class="meta"><span class="rating">★ '+Number(item.imdb_rating).toFixed(1)+'/10</span> · '+esc((item.genres||[]).slice(0,2).join('، ')||'بدون ژانر')+'</div><div class="watchlist-card-status"><span>وضعیت فیلم</span><div class="watch-status-picker" role="group" aria-label="تغییر وضعیت فیلم">'+[['planned','bookmark','می‌خواهم ببینم'],['watched','check-circle','تماشا کرده‌ام'],['never','eye-off','دیگر پیشنهاد نده']].map(([value,icon,label])=>'<button type="button" class="watch-status-option '+(item.watchlist_status===value?'is-active':'')+'" data-watchlist-status="'+item.id+'" data-status="'+value+'" aria-pressed="'+(item.watchlist_status===value)+'"><i data-lucide="'+icon+'"></i><span>'+label+'</span></button>').join('')+'</div></div><button class="btn light" type="button" data-watchlist-remove="'+item.id+'">حذف از فهرست</button></article>').join('')||'<div class="panel empty">در این بخش هنوز فیلمی ذخیره نشده است.</div>';
   status.textContent=fa(items.length)+' فیلم در این فهرست نمایش داده می‌شود.';
@@ -234,11 +254,11 @@ async function loadMoodDiscovery(mood='mind'){
  host.innerHTML='<div class="panel empty">در حال پیدا کردن فیلم‌ها...</div>';status.textContent='';
  $('#mood-options').querySelectorAll('[data-mood]').forEach(button=>{const active=button.dataset.mood===mood;button.classList.toggle('primary',active);button.classList.toggle('light',!active)});
  try{
-  const response=await fetch('/api/v1/discovery/moods?mood='+encodeURIComponent(mood));
+  const response=await fetch('/api/v1/discovery/moods?mood='+encodeURIComponent(mood)+'&_='+Date.now(),{cache:'no-store'});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'دریافت پیشنهادها ناموفق بود');
   host.innerHTML=(data.items||[]).map(f=>'<article class="panel movie-card">'+(f.primary_image_url?'<a href="'+esc(filmUrl(f.id))+'" data-open-film="'+f.id+'"><img class="movie-poster" loading="lazy" src="'+esc(f.primary_image_url)+'" alt="'+esc(f.title_fa)+'"></a>':'')+'<h3><a href="'+esc(filmUrl(f.id))+'" data-open-film="'+f.id+'">'+esc(f.title_fa)+'</a></h3><div class="original">'+esc(f.title_original)+' · '+yearBadge(f.release_year)+'</div><div class="meta"><span class="rating">★ '+Number(f.imdb_rating).toFixed(1)+'/10</span> · '+esc((f.genres||[]).slice(0,2).join('، ')||'بدون ژانر')+'</div><div class="card-foot"><span class="subline">'+esc((f.actors||[]).slice(0,2).join('، '))+'</span></div></article>').join('')||'<div class="panel empty">برای این حال‌وهوا هنوز فیلمی در کتابخانه پیدا نشد.</div>';
-  status.textContent='پیشنهادها بر اساس ژانرهای ثبت‌شده و امتیاز فیلم‌ها مرتب شده‌اند.';
+  status.textContent='ترتیب فیلم‌های این دسته‌بندی در هر بار تازه‌سازی به‌صورت تصادفی تغییر می‌کند.';
  }catch(error){host.innerHTML='<div class="panel empty">'+esc(error.message)+'</div>'}
 }
 $('#mood-options').addEventListener('click',event=>{const button=event.target.closest('[data-mood]');if(button)loadMoodDiscovery(button.dataset.mood)});
@@ -354,7 +374,19 @@ async function loadFilmDetail(id){
  }catch(e){$('#film-detail-content').innerHTML='<div class="panel empty"><b>نمایش فیلم ممکن نیست</b>'+esc(e.message)+'</div>'}
 }
 function changePublicPage(page,push=true){publicPage=Math.max(1,Math.min(publicTotalPages,Number(page)||1));writePublicUrl(push);loadPublic()}
-$('#public-films').addEventListener('click',e=>{const a=e.target.closest('[data-open-film]');if(!a)return;e.preventDefault();writePublicUrl(true,a.dataset.openFilm);loadPublic()});
+function paintCardBookmark(button,saved){button.classList.toggle('is-saved',saved);button.setAttribute('aria-pressed',String(saved));button.setAttribute('aria-label',saved?'حذف از فهرست «می‌خواهم ببینم»':'افزودن به فهرست «می‌خواهم ببینم»');button.title=saved?'حذف از فهرست «می‌خواهم ببینم»':'افزودن به فهرست «می‌خواهم ببینم»'}
+async function toggleCardBookmark(button){
+ if(!me?.authenticated){login.showModal();return}
+ const id=Number(button.dataset.cardBookmark),saved=savedWatchlistIds.has(id);button.disabled=true;
+ try{
+  const response=await fetch('/api/watchlist/'+encodeURIComponent(id),saved?{method:'DELETE'}:{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({status:'planned'})});
+  const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'ذخیره در فهرست «می‌خواهم ببینم» ناموفق بود');
+  if(saved)savedWatchlistIds.delete(id);else savedWatchlistIds.add(id);paintCardBookmark(button,!saved);
+  const status=$('#my-watchlist-status');if(status)status.textContent=saved?'فیلم از فهرست «می‌خواهم ببینم» حذف شد.':'فیلم به فهرست «می‌خواهم ببینم» اضافه شد.';
+  if(!$('#watchlist-view').classList.contains('hidden'))await loadMyWatchlist();
+ }catch(error){alert(error.message)}finally{button.disabled=false}
+}
+$('#public-films').addEventListener('click',e=>{const bookmark=e.target.closest('[data-card-bookmark]');if(bookmark){e.preventDefault();e.stopPropagation();toggleCardBookmark(bookmark);return}const a=e.target.closest('[data-open-film]');if(!a)return;e.preventDefault();writePublicUrl(true,a.dataset.openFilm);loadPublic()});
 $('#detail-back').onclick=()=>{const p=currentPublicParams();const next=location.pathname+(p.toString()?'?'+p.toString():'');history.pushState({},'',next);loadPublic()};
 $('#share-list').onclick=()=>{writePublicUrl(false);shareCurrentUrl()};
 $('#public-prev').onclick=()=>changePublicPage(publicPage-1);

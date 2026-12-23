@@ -9,7 +9,7 @@ test("mood discovery rejects unknown mood keys", async () => {
   assert.deepEqual(await response.json(), { error: "حال‌وهوای انتخاب‌شده معتبر نیست." });
 });
 
-test("mood discovery randomizes films within the same genre-match priority", async () => {
+test("mood discovery randomizes all matching films", async () => {
   let query = "";
   const db = {
     prepare(sql) {
@@ -24,6 +24,6 @@ test("mood discovery randomizes films within the same genre-match priority", asy
   const request = new Request("https://movie-library.test/api/v1/discovery/moods?mood=mind");
   const response = await api(request, { DB: db }, new URL(request.url));
   assert.equal(response.status, 200);
-  assert.match(query, /ORDER BY mood_match_count DESC,RANDOM\(\)/);
+  assert.match(query, /ORDER BY RANDOM\(\)/);
   assert.deepEqual((await response.json()).items, []);
 });
