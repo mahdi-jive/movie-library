@@ -335,6 +335,7 @@ async function loadFilmDetail(id){
     }catch(error){watchlistMessage.textContent=error.message}
     finally{watchlistRemoveButton.disabled=false}
    };
+  }
   const similarSection=document.createElement('section');
   similarSection.className='detail-section';
   similarSection.innerHTML='<h3>فیلم‌های مشابه</h3><p class="section-help">آثاری با ژانر، بازیگران یا کارگردان مشترک</p><div class="cards" data-similar-films><div class="panel empty">در حال پیدا کردن فیلم‌های مشابه...</div></div>';
