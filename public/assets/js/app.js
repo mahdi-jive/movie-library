@@ -89,8 +89,9 @@ function renderRecommendation(film){
  const host=$('#recommendation-result');
  if(!film){currentRecommendation=null;host.innerHTML='<div class="recommendation-empty">فعلاً پیشنهاد تازه‌ای باقی نمانده است. بعداً دوباره سر بزنید.</div>';return}
  currentRecommendation=film;
+ const detailLink='<a href="'+esc(filmUrl(film.id))+'" data-open-film="'+esc(film.id)+'" aria-label="مشاهده جزئیات '+esc(film.title_fa)+'">';
  const image=film.primary_image_url?'<img class="recommendation-poster" src="'+esc(film.primary_image_url)+'" alt="'+esc(film.title_fa)+'">':'<div class="recommendation-poster recommendation-no-image">🎬</div>';
- host.innerHTML='<div class="recommendation-film">'+image+'<div class="recommendation-info"><h4>'+esc(film.title_fa)+' <span>('+esc(film.title_original)+')</span></h4><p>'+yearBadge(film.release_year)+' · امتیاز IMDb: '+esc(film.imdb_rating??'—')+'</p><p>'+esc((film.genres||[]).join('، '))+'</p><p>'+esc(film.synopsis||'خلاصه داستانی ثبت نشده است.')+'</p><div class="recommendation-actions"><button class="btn primary" id="recommendation-seen" type="button">دیدم</button><button class="btn light" id="recommendation-skip" type="button">رد کن</button><button class="btn danger" id="recommendation-never" type="button">دیگر پیشنهاد نده</button></div></div></div>';
+ host.innerHTML='<div class="recommendation-film">'+detailLink+image+'</a><div class="recommendation-info"><h4>'+detailLink+esc(film.title_fa)+' <span>('+esc(film.title_original)+')</span></a></h4><p>'+yearBadge(film.release_year)+' · امتیاز IMDb: '+esc(film.imdb_rating??'—')+'</p><p>'+esc((film.genres||[]).join('، '))+'</p><p>'+esc(film.synopsis||'خلاصه داستانی ثبت نشده است.')+'</p><div class="recommendation-actions"><button class="btn primary" id="recommendation-seen" type="button">دیدم</button><button class="btn light" id="recommendation-skip" type="button">رد کن</button><button class="btn danger" id="recommendation-never" type="button">دیگر پیشنهاد نده</button></div></div></div>';
  $('#recommendation-seen').onclick=()=>saveRecommendationState(film.id,'seen');
  $('#recommendation-skip').onclick=()=>saveRecommendationState(film.id,'skipped');
  $('#recommendation-never').onclick=()=>saveRecommendationState(film.id,'never');
@@ -126,6 +127,7 @@ async function saveRecommendationState(filmId,state){
  const buttons=$('#recommendation-result').querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
  try{const r=await fetch('/api/recommendations/'+filmId+'/state',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({state})}),d=await r.json();if(!r.ok)throw new Error(d.error||'ذخیره انتخاب انجام نشد.');await loadRecommendation()}catch(e){$('#recommendation-result').insertAdjacentHTML('beforeend','<p class="status">'+esc(e.message)+'</p>');buttons.forEach(b=>b.disabled=false)}
 }
+$('#recommendation-result').addEventListener('click',event=>{const link=event.target.closest('[data-open-film]');if(!link)return;event.preventDefault();writePublicUrl(true,link.dataset.openFilm);loadPublic()});
 $('#recommendation-refresh').onclick=loadRecommendation;
 
 async function loadPublic(){
