@@ -705,3 +705,93 @@ html { scroll-behavior: smooth; }
 .card-bookmark svg{width:19px;height:19px}
 .card-bookmark:disabled{opacity:.6;cursor:wait}
 @media(max-width:600px){.card-bookmark{top:22px;right:22px;width:36px;height:36px}}
+
+
+/* Navigation visibility and distinct header actions. */
+.top-actions .top-nav-action.hidden,
+.top-actions #login-open.hidden,
+.top-actions #logout.hidden,
+.top-actions #admin-open.hidden,
+.top-actions #site-open.hidden,
+.top-actions #account-open.hidden,
+.top-actions #watchlist-open.hidden { display:none !important; }
+.top-actions { display:flex; align-items:center; gap:9px; }
+.top-actions .top-nav-action { flex:0 0 40px; }
+
+/* Recommendation actions: compact icons in one row with a safe touch gap. */
+#recommendation-panel .recommendation-actions {
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  flex-wrap:wrap;
+  gap:12px;
+  width:auto;
+  margin-top:14px;
+}
+#recommendation-panel .recommendation-actions > button,
+#recommendation-panel .recommendation-actions #recommendation-never {
+  display:inline-flex;
+  flex:0 0 40px;
+  width:40px;
+  min-width:40px;
+  height:40px;
+  min-height:40px;
+  padding:0;
+  border-radius:11px;
+}
+#recommendation-panel .recommendation-actions > button svg { width:17px; height:17px; }
+
+/* Recommendation title links should inherit the visual language, not browser defaults. */
+#recommendation-panel .recommendation-detail-link,
+#recommendation-panel .recommendation-detail-link:visited {
+  color:inherit;
+  text-decoration:none;
+  text-decoration-line:none;
+  border:0;
+  box-shadow:none;
+}
+#recommendation-panel .recommendation-detail-link:hover { color:var(--ui-brand-hover); text-decoration:none; }
+#recommendation-panel h4 .recommendation-detail-link { color:var(--ui-text); }
+#recommendation-panel h4 .recommendation-detail-link:hover { color:var(--ui-brand-hover); }
+
+/* One compact bookmark treatment across filtered and mood-discovery cards. */
+#public-view .movie-card { position:relative; }
+#public-view .card-bookmark {
+  position:absolute;
+  z-index:3;
+  top:12px;
+  right:12px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:30px;
+  height:30px;
+  min-width:30px;
+  min-height:30px;
+  padding:0;
+  border:1px solid rgb(255 255 255 / 55%);
+  border-radius:9px;
+  color:#34415b;
+  background:rgb(255 255 255 / 88%);
+  box-shadow:0 2px 8px rgb(18 32 58 / 14%);
+  backdrop-filter:blur(6px);
+  cursor:pointer;
+}
+#public-view .card-bookmark svg { width:15px; height:15px; stroke-width:1.9; }
+#public-view .card-bookmark:hover { background:#fff; transform:translateY(-1px); }
+#public-view .card-bookmark.is-saved { color:#fff; background:var(--ui-brand); border-color:var(--ui-brand); }
+#public-view .movie-poster-link { display:grid; text-decoration:none; border:0; box-shadow:none; }
+#public-view .movie-poster-link:focus-visible { outline:0; box-shadow:var(--ui-focus); }
+#public-view .movie-card h3 a,
+#public-view .movie-card h3 a:visited { color:var(--ui-text); text-decoration:none; border:0; }
+#public-view .movie-card h3 a:hover { color:var(--ui-brand-hover); text-decoration:none; }
+#mood-results .movie-card { min-width:0; }
+#mood-results .movie-poster-link,
+#mood-results .movie-poster-placeholder { display:grid; place-items:center; width:100%; aspect-ratio:2/3; overflow:hidden; border-radius:11px; background:#edf0f6; }
+#mood-results .movie-poster { display:block; width:100%; height:100%; object-fit:cover; }
+@media (max-width:600px) {
+  #recommendation-panel .recommendation-actions { gap:12px; }
+  #recommendation-panel .recommendation-actions > button,
+  #recommendation-panel .recommendation-actions #recommendation-never { flex-basis:40px; width:40px; min-width:40px; height:40px; min-height:40px; }
+  #public-view .card-bookmark { top:10px; right:10px; width:30px; height:30px; min-width:30px; min-height:30px; }
+}
