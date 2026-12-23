@@ -4,10 +4,11 @@ import worker from "../src/index.js";
 import { collectionRoutes } from "../src/services/collections.js";
 
 class FakeD1 {
-  constructor({ collections = [], films = [], memberships = [] } = {}) {
+  constructor({ collections = [], films = [], memberships = [], countOverride = null } = {}) {
     this.collections = structuredClone(collections);
     this.films = structuredClone(films);
     this.memberships = structuredClone(memberships);
+    this.countOverride = countOverride;
     this.nextCollectionId = Math.max(0, ...this.collections.map(x => x.id || 0)) + 1;
   }
   prepare(sql) {
@@ -32,7 +33,7 @@ class FakeD1 {
           return db.films.find(x => x.id === Number(args[0])) || null;
         }
         if (sql.includes("COUNT(*) AS total FROM user_collection_films")) {
-          return { total: db.memberships.filter(x => x.collection_id === Number(args[0])).length };
+          return { total: db.countOverride ?? db.memberships.filter(x => x.collection_id === Number(args[0])).length };
         }
         return null;
       },
@@ -71,6 +72,7 @@ class FakeD1 {
         if (sql.startsWith("INSERT INTO user_collection_films")) {
           const [collection_id,film_id,sort_order]=args;
           if(db.memberships.some(x=>x.collection_id===collection_id&&x.film_id===film_id)) throw new Error("UNIQUE constraint failed");
+          if(db.memberships.filter(x=>x.collection_id===collection_id).length>=500)return {meta:{changes:0}};
           db.memberships.push({collection_id,film_id,sort_order});
           return { meta: { changes: 1 } };
         }
@@ -153,6 +155,15 @@ test("adding films validates IDs, existence, duplicates, and the 500-film cap",a
   assert.equal((await call(db,"/api/collections/12/films","POST",owner,{film_id:1})).status,409);
   db.memberships=Array.from({length:500},(_,i)=>({collection_id:12,film_id:i+1,sort_order:i}));
   assert.equal((await call(db,"/api/collections/12/films","POST",owner,{film_id:2})).status,409);
+});
+
+test("the 500-film limit is enforced by the insert even if a concurrent request changes the count",async()=>{
+  const db=seed();
+  db.memberships=Array.from({length:500},(_,i)=>({collection_id:12,film_id:i+1,sort_order:i}));
+  db.countOverride=499;
+  const response=await call(db,"/api/collections/12/films","POST",owner,{film_id:2});
+  assert.equal(response.status,409);
+  assert.equal(db.memberships.length,500);
 });
 
 test("reorder requires exactly the existing unique film IDs and persists order",async()=>{
