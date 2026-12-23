@@ -287,3 +287,32 @@
 .detail-watch-status{flex:1 1 100%}
 .watchlist-actions>.section-help{flex:1 1 100%;margin:2px 0 0}
 @media(max-width:520px){.watch-status-picker{gap:3px;padding:4px}.watch-status-option{flex-direction:column;gap:3px;min-height:54px;padding:6px 3px;font-size:10px}.watch-status-option i,.watch-status-option svg{width:17px;height:17px;flex-basis:17px}.watchlist-actions{padding:10px}.watchlist-actions>.btn{flex:1}}
+
+
+/* Admin workspace: prevent the film table and toolbar from forcing the page wider */
+#admin-view .admin-layout{grid-template-columns:minmax(210px,248px) minmax(0,1fr);gap:18px;width:100%;max-width:100%}
+#admin-view .admin-main{min-width:0;max-width:100%;overflow:hidden}
+#admin-view #film-management{display:block;min-width:0;width:100%}
+#admin-view #film-management .toolbar{display:grid;grid-template-columns:minmax(220px,1.2fr) minmax(0,2fr);align-items:center;gap:10px;width:100%;min-width:0}
+#admin-view #film-management .toolbar>.search{width:100%;min-width:0}
+#admin-view #film-management .toolbar .selects{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;min-width:0}
+#admin-view #film-management .toolbar .selects .field{width:100%;min-width:0}
+#admin-view #film-management .tablewrap{width:100%;max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain}
+#admin-view #film-management .table{width:100%;min-width:760px;table-layout:fixed}
+#admin-view #film-management .table td,#admin-view #film-management .table th{overflow-wrap:anywhere}
+#admin-view #film-management .rowactions{display:flex;flex-direction:row;gap:6px;flex-wrap:nowrap}
+#admin-view .side{background:var(--paper);border-color:var(--line)}
+#admin-view .navitem{color:var(--muted)}
+#admin-view .navitem.active,#admin-view .navitem:hover{background:color-mix(in srgb,var(--brand) 10%,var(--paper));color:var(--brand)}
+#admin-view .nav-subitem.active,#admin-view .nav-subitem:hover{background:color-mix(in srgb,var(--brand) 8%,var(--paper));color:var(--brand)}
+#admin-view .navitem.active{box-shadow:inset -3px 0 0 var(--brand)}
+#admin-view .navitem:focus-visible,#admin-view .nav-subitem:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+@media(max-width:900px){
+ #admin-view #film-management .toolbar{grid-template-columns:1fr}
+ #admin-view #film-management .toolbar .selects{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #admin-view .admin-layout{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:560px){
+ #admin-view #film-management .toolbar .selects{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #admin-view #film-management .table{min-width:700px}
+}
