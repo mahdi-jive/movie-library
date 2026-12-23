@@ -91,7 +91,6 @@ export async function collectionRoutes(request,env,url,user){
     await db.prepare("UPDATE user_collections SET updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(collection.id).run();
     return json({ok:true},201);
   }
-  const filmPath=url.pathname.match(/^\/api\/collections\/(\d+)\/films\/(\d+)$/);
   if(filmPath && request.method==="DELETE"){
     await db.prepare("DELETE FROM user_collection_films WHERE collection_id=? AND film_id=?").bind(collection.id,Number(filmPath[2])).run();
     await db.prepare("UPDATE user_collections SET updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(collection.id).run();
