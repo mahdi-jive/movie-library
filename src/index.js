@@ -7,7 +7,7 @@ import { runFilmImageBackfill } from "./services/image-backfill.js";
 import { runContentReview } from "./services/content-review.js";
 
 async function serveAssets(request, env, url) {
-  const isSharedCollectionPage = request.method === "GET" && /^\\/collections\\/[A-Za-z0-9_-]{12,32}\\/?$/.test(url.pathname);
+  const isSharedCollectionPage = request.method === "GET" && /^\/collections\/[A-Za-z0-9_-]{12,32}\/?$/(url.pathname);
   const assetRequest = isSharedCollectionPage ? new Request(new URL("/", url.origin), request) : request;
   const response = await env.ASSETS.fetch(assetRequest);
   if (!response.ok || request.method !== "GET" || !(isSharedCollectionPage || ["/", "/assets/js/app.js"].includes(url.pathname))) {
