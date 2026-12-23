@@ -96,10 +96,22 @@ function renderRecommendation(film){
  $('#recommendation-never').onclick=()=>saveRecommendationState(film.id,'never');
 }
 async function loadRecommendation(){
- const panel=$('#recommendation-panel');
- if(!me?.authenticated||!me.permissions?.includes('recommendations.use')){panel.classList.add('hidden');return}
- panel.classList.remove('hidden');$('#recommendation-result').textContent='در حال انتخاب فیلم...';
- try{const r=await fetch('/api/recommendations/next',{cache:'no-store'}),d=await r.json();if(!r.ok)throw new Error(d.error||'دریافت پیشنهاد ناموفق بود.');renderRecommendation(d.film)}catch(e){$('#recommendation-result').textContent=e.message}
+ const panel=$('#recommendation-panel'),refresh=$('#recommendation-refresh'),host=$('#recommendation-result');
+ panel.classList.remove('hidden');
+ if(!me?.authenticated){
+  refresh.disabled=true;
+  host.innerHTML='<div class="recommendation-empty recommendation-login-prompt"><p>برای دریافت پیشنهادهای شخصی‌سازی‌شده، وارد حساب کاربری شو.</p><button id="recommendation-login" class="btn primary" type="button"><i data-lucide="arrow-right" aria-hidden="true"></i><span>ورود و دریافت پیشنهاد</span></button></div>';
+  $('#recommendation-login').onclick=()=>$('#login-open').click();
+  return;
+ }
+ if(!me.permissions?.includes('recommendations.use')){
+  refresh.disabled=true;
+  host.innerHTML='<div class="recommendation-empty">پیشنهاد شخصی‌سازی‌شده برای این حساب در دسترس نیست.</div>';
+  return;
+ }
+ refresh.disabled=false;
+ host.textContent='در حال انتخاب فیلم...';
+ try{const r=await fetch('/api/recommendations/next',{cache:'no-store'}),d=await r.json();if(!r.ok)throw new Error(d.error||'دریافت پیشنهاد ناموفق بود.');renderRecommendation(d.film)}catch(e){host.textContent=e.message}
 }
 async function saveRecommendationState(filmId,state){
  const buttons=$('#recommendation-result').querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
