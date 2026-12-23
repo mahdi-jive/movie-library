@@ -4,6 +4,7 @@ import { json, norm } from "../lib/http.js";
 import { resolveNamedId, normalizeLinks, replaceFilmLinks, normalizeAwards, resolveAwardCategory, replaceFilmAwards, validImdbRating, validReleaseYear, validText, validYearValue, validateFilmFields, uniqueNames } from "../domain/film.js";
 import { hash, currentUser, authenticatedUser, can, cookieValue, randomToken, authFailure } from "../services/auth.js";
 import { fetchRemoteImage } from "../lib/remote-image.js";
+import { collectionRoutes } from "../services/collections.js";
 
 async function hydrateFilmList(db, films, includeLinks=false) {
   if (!films.length) return [];
@@ -107,6 +108,8 @@ async function api(request, env, url) {
   }
   const sessionUser=await currentUser(request,env);
   const user=await authenticatedUser(request,env);
+  const collectionResponse=await collectionRoutes(request,env,url,user);
+  if(collectionResponse)return collectionResponse;
   const adminResponse = await adminTools(request,env,url,user);
   if(adminResponse) return adminResponse;
 
