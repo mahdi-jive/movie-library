@@ -201,7 +201,7 @@ $('#collection-create-form').onsubmit=async event=>{
 $('#my-collections').addEventListener('click',async event=>{
  if(event.target.closest('#collections-refresh')){await loadMyCollections();return}
  const share=event.target.closest('[data-collection-share]');
- if(share){const url=location.origin+'/collections/'+encodeURIComponent(share.dataset.collectionShare);try{await navigator.clipboard.writeText(url);$('#my-collections-status').textContent='پیوند مجموعه کپی شد.'}catch{$('#my-collections-status').textContent=url}return}
+ if(share){const url=location.origin+'/api/public/collections/'+encodeURIComponent(share.dataset.collectionShare);try{await navigator.clipboard.writeText(url);$('#my-collections-status').textContent='پیوند مجموعه کپی شد.'}catch{$('#my-collections-status').textContent=url}return}
  const toggle=event.target.closest('[data-collection-toggle]');
  if(toggle){toggle.disabled=true;try{const c=userCollections.find(x=>String(x.id)===toggle.dataset.collectionToggle);const response=await fetch('/api/collections/'+c.id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({is_public:!c.is_public})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'تغییر وضعیت مجموعه ناموفق بود');await loadMyCollections()}catch(error){$('#my-collections-status').textContent=error.message;toggle.disabled=false}return}
  const remove=event.target.closest('[data-collection-delete]');
@@ -257,6 +257,23 @@ async function loadFilmDetail(id){
    watchlistBar.className='watchlist-actions';
    watchlistBar.innerHTML='<label class="section-help" for="watchlist-status">وضعیت تماشا</label><select id="watchlist-status" class="field"><option value="planned">می‌خواهم ببینم</option><option value="watching">در حال تماشا</option><option value="watched">تماشا کرده‌ام</option></select><button id="watchlist-toggle" class="btn light" type="button">＋ افزودن به فهرست من</button><button id="watchlist-remove" class="btn light" type="button" hidden>حذف از فهرست</button><span id="watchlist-message" class="section-help" aria-live="polite"></span>';
    detailArticle.prepend(watchlistBar);
+   const collectionBar=document.createElement('div');
+   collectionBar.className='watchlist-actions';
+   collectionBar.innerHTML='<label class="section-help" for="film-collection-select">افزودن به مجموعه</label><select id="film-collection-select" class="field"><option value="">انتخاب مجموعه...</option></select><button id="film-collection-add" class="btn light" type="button">افزودن فیلم</button><span id="film-collection-message" class="section-help" aria-live="polite"></span>';
+   detailArticle.prepend(collectionBar);
+   const collectionSelect=collectionBar.querySelector('#film-collection-select'),collectionAdd=collectionBar.querySelector('#film-collection-add'),collectionMessage=collectionBar.querySelector('#film-collection-message');
+   if(me?.authenticated){
+    await loadMyCollections();
+    collectionSelect.innerHTML='<option value="">انتخاب مجموعه...</option>'+userCollections.map(item=>'<option value="'+item.id+'">'+esc(item.title)+(item.is_public?' · عمومی':' · خصوصی')+'</option>').join('');
+   }else{collectionSelect.disabled=true;collectionAdd.disabled=true;collectionMessage.textContent='برای افزودن فیلم به مجموعه وارد حساب کاربری شوید.'}
+   collectionAdd.onclick=async()=>{
+    if(!me?.authenticated){login.showModal();return}
+    if(!collectionSelect.value){collectionMessage.textContent='ابتدا یک مجموعه انتخاب کنید.';return}
+    collectionAdd.disabled=true;collectionMessage.textContent='در حال افزودن فیلم...';
+    try{const response=await fetch('/api/collections/'+encodeURIComponent(collectionSelect.value)+'/films',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({film_id:Number(id)})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'افزودن فیلم ناموفق بود');collectionMessage.textContent='فیلم به مجموعه اضافه شد.';await loadMyCollections()}
+    catch(error){collectionMessage.textContent=error.message}finally{collectionAdd.disabled=false}
+   };
+
    const watchlistButton=watchlistBar.querySelector('#watchlist-toggle'),watchlistRemoveButton=watchlistBar.querySelector('#watchlist-remove'),watchlistSelect=watchlistBar.querySelector('#watchlist-status'),watchlistMessage=watchlistBar.querySelector('#watchlist-message');
    let savedToWatchlist=false;
    if(!me?.authenticated){watchlistSelect.disabled=true;watchlistRemoveButton.hidden=true;watchlistMessage.textContent='برای ذخیره فیلم وارد حساب کاربری شوید.'}
