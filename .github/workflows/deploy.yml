@@ -35,8 +35,14 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Deploy Worker
+      - name: Deploy application Worker
         run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ad1fba8f649513cbb7c3fa88b59f8557
+
+      - name: Deploy image Worker
+        run: npx wrangler deploy --config wrangler.images.toml
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ad1fba8f649513cbb7c3fa88b59f8557
