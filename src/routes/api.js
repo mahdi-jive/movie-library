@@ -171,7 +171,7 @@ async function api(request, env, url) {
         SELECT 1 FROM film_genres fg JOIN genres g ON g.id=fg.genre_id
         WHERE fg.film_id=f.id AND (${matchPlaceholders})
       )
-      ORDER BY mood_match_count DESC,f.imdb_rating DESC,f.release_year DESC,f.id DESC
+      ORDER BY mood_match_count DESC,RANDOM()
       LIMIT 12
     `).bind(...patterns,...patterns).all();
     return json({mood,label:selected.label,items:await hydrateFilmList(env.DB,rows.results||[])});
