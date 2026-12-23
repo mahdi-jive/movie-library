@@ -44,7 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p backup
-          npx --yes wrangler@latest d1 export movie-library-db --remote --output=backup/movie-library.sql
+          npx --yes wrangler@latest d1 export movie-library-db --remote --skip-confirmation --output=backup/movie-library.sql
           test -s backup/movie-library.sql
           gzip -9 backup/movie-library.sql
           openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
