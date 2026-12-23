@@ -663,7 +663,7 @@ html { scroll-behavior: smooth; }
 #public-display-toggle{border:1px solid var(--line)}
 #public-display-toggle[aria-pressed="true"]{background:var(--brand);color:#fff;border-color:var(--brand)}
 .recommendation-actions{display:flex;align-items:center;gap:9px}
-.recommendation-icon-action{width:40px;height:40px;min-width:40px;border-radius:12px}
+.recommendation-icon-action{width:40px;height:40px;min-width:40px;flex:0 0 40px;border-radius:12px;padding:0!important}
 .recommendation-icon-action svg{width:18px;height:18px}
 .recommendation-icon-action:focus-visible,.top-nav-action:focus-visible{outline:3px solid #9ba8ff;outline-offset:2px}
 #public-films.table-view{display:block}
