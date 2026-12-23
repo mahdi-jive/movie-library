@@ -1,0 +1,6 @@
+name = "movie-library-images"
+main = "workers/movie-library-images/index.js"
+compatibility_date = "2026-12-07"
+workers_dev = true
+
+# No D1/KV/R2 bindings and no scheduled triggers.
