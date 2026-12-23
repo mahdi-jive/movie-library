@@ -261,7 +261,7 @@ async function adminTools(request, env, url, user) {
       const releaseDateGte = (url.searchParams.get("releaseDateGte") || "").trim();
       const releaseDateLte = (url.searchParams.get("releaseDateLte") || "").trim();
       if ((releaseDateGte && !/^\d{4}-\d{2}-\d{2}$/.test(releaseDateGte)) || (releaseDateLte && !/^\d{4}-\d{2}-\d{2}$/.test(releaseDateLte))) return json({ error: "بازه تاریخ انتشار معتبر نیست." }, 400);
-      const result = await tmdbRequest(env, "/discover/movie", { language: url.searchParams.get("language") || "fa-IR", include_adult: "false", include_video: "false", sort_by: sort, primary_release_year: year, primary_release_date_gte: releaseDateGte, primary_release_date_lte: releaseDateLte, with_genres: genre, "vote_average.gte": minRating, "vote_count.gte": minVotes, page });
+      const result = await tmdbRequest(env, "/discover/movie", { language: url.searchParams.get("language") || "fa-IR", include_adult: "false", include_video: "false", sort_by: sort, primary_release_year: year, "primary_release_date.gte": releaseDateGte, "primary_release_date.lte": releaseDateLte, with_genres: genre, "vote_average.gte": minRating, "vote_count.gte": minVotes, page });
       if (!result.ok) return json({ error: result.error }, result.status);
       return json({ page: result.data.page, results: result.data.results || [], total_results: result.data.total_results || 0, total_pages: result.data.total_pages || 0 });
     }
