@@ -1,6 +1,7 @@
 import { json, norm } from "../lib/http.js";
 import { getSetting, getSettings, saveSettings } from "../services/settings.js";
 import { tmdbRequest } from "../services/tmdb.js";
+import { mapTmdbMovieToFilmDraft } from "../services/tmdb-mapper.js";
 import { runContentReview, getContentReviewStatus } from "../services/content-review.js";
 import { runFilmImageBackfill, getFilmImageBackfillStatus } from "../services/image-backfill.js";
 import {
@@ -213,10 +214,32 @@ async function adminTools(request, env, url, user) {
         return json({ error: error.message || "ذخیره توکن TMDB ناموفق بود." }, 400);
       }
     }
+    const imdbMatch = path.match(/^\/api\/admin\/tmdb\/find\/(tt[0-9]{5,12})$/);
+    if (imdbMatch && request.method === "GET") {
+      const result = await tmdbRequest(env, "/find/" + imdbMatch[1], { external_source: "imdb_id", language: "fa-IR" });
+      if (!result.ok) return json({ error: result.error }, result.status);
+      const movie = result.data.movie_results?.[0] || null;
+      const existing = movie ? await env.DB.prepare("SELECT id,title_fa,title_original,release_year FROM films WHERE tmdb_id=? OR imdb_url LIKE ? LIMIT 1").bind(movie.id, "%/" + imdbMatch[1] + "%").first() : null;
+      return json({ imdb_id: imdbMatch[1], movie, library_film_id: existing?.id || null, library_film: existing || null });
+    }
+    if (path === "/api/admin/tmdb/genres" && request.method === "GET") {
+      const result = await tmdbRequest(env, "/genre/movie/list", { language: url.searchParams.get("language") || "fa-IR" });
+      if (!result.ok) return json({ error: result.error }, result.status);
+      return json({ genres: result.data.genres || [] });
+    }
+    const draftMatch = path.match(/^\/api\/admin\/tmdb\/movie\/(\d+)\/draft$/);
+    if (draftMatch && request.method === "GET") {
+      const id = Number(draftMatch[1]);
+      if (!Number.isSafeInteger(id) || id <= 0) return json({ error: "شناسه TMDB معتبر نیست." }, 400);
+      const result = await tmdbRequest(env, "/movie/" + id, { language: "fa-IR", append_to_response: "credits,external_ids,release_dates,translations,images", include_image_language: "fa,null,en" });
+      if (!result.ok) return json({ error: result.error }, result.status);
+      const existing = await env.DB.prepare("SELECT id,title_fa,title_original,release_year FROM films WHERE tmdb_id=? LIMIT 1").bind(id).first();
+      return json({ draft: mapTmdbMovieToFilmDraft(result.data), source: result.data, library_film_id: existing?.id || null, library_film: existing || null });
+    }
     if (path === "/api/admin/tmdb/search" && request.method === "GET") {
       const query = (url.searchParams.get("query") || "").trim().slice(0, 120);
       const year = (url.searchParams.get("year") || "").trim();
-      const page = Math.max(1, Math.min(20, Number(url.searchParams.get("page")) || 1));
+      const page = Math.max(1, Math.min(500, Number(url.searchParams.get("page")) || 1));
       if (query.length < 2) return json({ error: "عبارت جستجو باید حداقل دو نویسه باشد." }, 400);
       if (year && !/^\d{4}$/.test(year)) return json({ error: "سال باید چهار رقم باشد." }, 400);
       const result = await tmdbRequest(env, "/search/movie", { query, year, page, language: "fa-IR", include_adult: "false" });
@@ -235,7 +258,10 @@ async function adminTools(request, env, url, user) {
       if (!sortOptions.includes(sort)) return json({ error: "مرتب‌سازی معتبر نیست." }, 400);
       if (minRating && (!Number.isFinite(Number(minRating)) || Number(minRating) < 0 || Number(minRating) > 10)) return json({ error: "حداقل امتیاز TMDB معتبر نیست." }, 400);
       if (minVotes && (!/^\d+$/.test(minVotes) || Number(minVotes) > 10000000)) return json({ error: "حداقل تعداد رأی معتبر نیست." }, 400);
-      const result = await tmdbRequest(env, "/discover/movie", { language: "fa-IR", include_adult: "false", include_video: "false", sort_by: sort, year, with_genres: genre, "vote_average.gte": minRating, "vote_count.gte": minVotes, page });
+      const releaseDateGte = (url.searchParams.get("releaseDateGte") || "").trim();
+      const releaseDateLte = (url.searchParams.get("releaseDateLte") || "").trim();
+      if ((releaseDateGte && !/^\d{4}-\d{2}-\d{2}$/.test(releaseDateGte)) || (releaseDateLte && !/^\d{4}-\d{2}-\d{2}$/.test(releaseDateLte))) return json({ error: "بازه تاریخ انتشار معتبر نیست." }, 400);
+      const result = await tmdbRequest(env, "/discover/movie", { language: url.searchParams.get("language") || "fa-IR", include_adult: "false", include_video: "false", sort_by: sort, primary_release_year: year, primary_release_date_gte: releaseDateGte, primary_release_date_lte: releaseDateLte, with_genres: genre, "vote_average.gte": minRating, "vote_count.gte": minVotes, page });
       if (!result.ok) return json({ error: result.error }, result.status);
       return json({ page: result.data.page, results: result.data.results || [], total_results: result.data.total_results || 0, total_pages: result.data.total_pages || 0 });
     }
@@ -243,7 +269,7 @@ async function adminTools(request, env, url, user) {
     if (movieMatch && request.method === "GET") {
       const id = Number(movieMatch[1]);
       if (!Number.isSafeInteger(id) || id <= 0) return json({ error: "شناسه TMDB معتبر نیست." }, 400);
-      const result = await tmdbRequest(env, "/movie/" + id, { language: "fa-IR", append_to_response: "credits,external_ids", include_image_language: "fa,null,en" });
+      const result = await tmdbRequest(env, "/movie/" + id, { language: "fa-IR", append_to_response: "credits,external_ids,release_dates,translations,images", include_image_language: "fa,null,en" });
       if (!result.ok) return json({ error: result.error }, result.status);
       const existing = await env.DB.prepare("SELECT id,title_fa,title_original,release_year FROM films WHERE tmdb_id=? LIMIT 1").bind(id).first();
       return json({ ...result.data, library_film_id: existing?.id || null, library_film: existing || null });
@@ -321,8 +347,8 @@ async function adminTools(request, env, url, user) {
       if (director) statements.push(env.DB.prepare("INSERT OR IGNORE INTO directors(name) VALUES(?)").bind(director));
       for (const name of genres) statements.push(env.DB.prepare("INSERT OR IGNORE INTO genres(name) VALUES(?)").bind(name));
       for (const name of actors) statements.push(env.DB.prepare("INSERT OR IGNORE INTO actors(name) VALUES(?)").bind(name));
-      statements.push(env.DB.prepare("INSERT INTO films(title_fa,title_original,release_year,imdb_rating,imdb_url,director_id,country,runtime_minutes,dubbed_fa,synopsis,is_animation) VALUES(?,?,?,?,?,(SELECT id FROM directors WHERE lower(trim(name))=lower(trim(?)) LIMIT 1),?,?,?,?,0)")
-        .bind(film.title_fa.trim(), film.title_original.trim(), Number(film.release_year), Number(film.imdb_rating), film.imdb_url || null, director || null, film.country || null, film.runtime_minutes || null, ["yes","no","unknown"].includes(film.dubbed_fa) ? film.dubbed_fa : "unknown", film.synopsis || null));
+      statements.push(env.DB.prepare("INSERT INTO films(title_fa,title_original,release_year,imdb_rating,imdb_url,director_id,country,runtime_minutes,dubbed_fa,synopsis,is_animation,tmdb_id,tmdb_vote_average,tmdb_vote_count) VALUES(?,?,?,?,?,(SELECT id FROM directors WHERE lower(trim(name))=lower(trim(?)) LIMIT 1),?,?,?,?,0,?,?,?)")
+        .bind(film.title_fa.trim(), film.title_original.trim(), Number(film.release_year), Number(film.imdb_rating), film.imdb_url || null, director || null, film.country || null, film.runtime_minutes || null, ["yes","no","unknown"].includes(film.dubbed_fa) ? film.dubbed_fa : "unknown", film.synopsis || null, Number.isSafeInteger(Number(film.tmdb_id)) && Number(film.tmdb_id) > 0 ? Number(film.tmdb_id) : null, Number.isFinite(Number(film.tmdb_vote_average)) ? Number(film.tmdb_vote_average) : null, Number.isSafeInteger(Number(film.tmdb_vote_count)) && Number(film.tmdb_vote_count) >= 0 ? Number(film.tmdb_vote_count) : null));
        statements.push(env.DB.prepare("INSERT OR IGNORE INTO film_image_backfill(film_id,status) SELECT id,'pending' FROM films WHERE title_original=? AND release_year=?").bind(film.title_original, Number(film.release_year)));
       const filmIdQuery = "SELECT id FROM films WHERE title_original=? AND release_year=?";
       for (let i = 0; i < genres.length; i++) statements.push(env.DB.prepare("INSERT INTO film_genres(film_id,genre_id,is_primary) SELECT (" + filmIdQuery + "),(SELECT id FROM genres WHERE lower(trim(name))=lower(trim(?)) LIMIT 1),?").bind(film.title_original, Number(film.release_year), genres[i], i === 0 ? 1 : 0));
