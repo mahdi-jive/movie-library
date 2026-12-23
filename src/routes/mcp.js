@@ -8,6 +8,8 @@ const TOOL_DEFINITIONS = [
   ...CONTENT_TOOL_DEFINITIONS,
   { name:"search_tmdb_movies", description:"Search TMDB movies by title. Returns TMDB metadata; its score is not IMDb.", inputSchema:{type:"object",properties:{query:{type:"string",minLength:1,maxLength:200},language:{type:"string",default:"fa-IR"},year:{type:"integer",minimum:1870,maximum:2100},page:{type:"integer",minimum:1,maximum:500}},required:["query"],additionalProperties:false} },
   { name:"discover_tmdb_movies", description:"Discover movies using year, genres, vote score/count and sort filters.", inputSchema:{type:"object",properties:{year:{type:"integer",minimum:1870,maximum:2100},with_genres:{type:"string",maxLength:100},vote_average_gte:{type:"number",minimum:0,maximum:10},vote_count_gte:{type:"integer",minimum:0},sort_by:{type:"string",enum:["popularity.desc","vote_average.desc","primary_release_date.desc","revenue.desc"]},language:{type:"string",default:"fa-IR"},page:{type:"integer",minimum:1,maximum:500}},additionalProperties:false} },
+  { name:"find_tmdb_movie_by_imdb_id", description:"Find a TMDB movie using its IMDb title ID (tt...).", inputSchema:{type:"object",properties:{imdb_id:{type:"string",pattern:"^tt[0-9]{5,12}$"},language:{type:"string",default:"fa-IR"}},required:["imdb_id"],additionalProperties:false} },
+  { name:"get_tmdb_movie_genres", description:"Get the TMDB movie genre catalogue in the requested language.", inputSchema:{type:"object",properties:{language:{type:"string",default:"fa-IR"}},additionalProperties:false} },
   { name:"get_tmdb_movie", description:"Get TMDB movie details and external identifiers.", inputSchema:{type:"object",properties:{movie_id:{type:"integer",minimum:1},language:{type:"string",default:"fa-IR"}},required:["movie_id"],additionalProperties:false} },
   { name:"get_tmdb_movie_credits", description:"Get cast and crew for a TMDB movie.", inputSchema:{type:"object",properties:{movie_id:{type:"integer",minimum:1},language:{type:"string",default:"en-US"}},required:["movie_id"],additionalProperties:false} },
   { name:"get_tmdb_movie_images", description:"Get poster, backdrop and still image paths for a TMDB movie.", inputSchema:{type:"object",properties:{movie_id:{type:"integer",minimum:1}},required:["movie_id"],additionalProperties:false} },
@@ -63,14 +65,19 @@ async function callTool(name,args,env,scopes) {
   if(!scopes.includes("tmdb.read")) throw new Error("این توکن مجوز tmdb.read ندارد.");
   const id=args.movie_id;
   switch(name) {
+    case "find_tmdb_movie_by_imdb_id":
+      if(typeof args.imdb_id!=="string"||!/^tt[0-9]{5,12}$/.test(args.imdb_id)) throw new Error("imdb_id معتبر نیست.");
+      result=await tmdbRequest(env,"/find/"+args.imdb_id,{external_source:"imdb_id",language}); break;
+    case "get_tmdb_movie_genres":
+      result=await tmdbRequest(env,"/genre/movie/list",{language}); break;
     case "search_tmdb_movies":
       if(typeof args.query!=="string"||!args.query.trim()) throw new Error("عبارت جستجو الزامی است.");
       result=await tmdbRequest(env,"/search/movie",{query:args.query.trim().slice(0,200),language,year:args.year,page:validInt(args.page,1,500)?args.page:1,include_adult:false}); break;
     case "discover_tmdb_movies":
-      result=await tmdbRequest(env,"/discover/movie",{language,primary_release_year:args.year,with_genres:args.with_genres,vote_average_gte:args.vote_average_gte,vote_count_gte:args.vote_count_gte,sort_by:args.sort_by||"popularity.desc",page:validInt(args.page,1,500)?args.page:1,include_adult:false}); break;
+      result=await tmdbRequest(env,"/discover/movie",{language,primary_release_year:args.year,with_genres:args.with_genres,"vote_average.gte":args.vote_average_gte,"vote_count.gte":args.vote_count_gte,sort_by:args.sort_by||"popularity.desc",page:validInt(args.page,1,500)?args.page:1,include_adult:false}); break;
     case "get_tmdb_movie":
       if(!validInt(id,1,2147483647)) throw new Error("movie_id معتبر نیست.");
-      result=await tmdbRequest(env,"/movie/"+id,{language,append_to_response:"credits,external_ids"}); break;
+      result=await tmdbRequest(env,"/movie/"+id,{language,append_to_response:"credits,external_ids,release_dates,translations,images",include_image_language:"fa,null,en"}); break;
     case "get_tmdb_movie_credits":
       if(!validInt(id,1,2147483647)) throw new Error("movie_id معتبر نیست.");
       result=await tmdbRequest(env,"/movie/"+id+"/credits",{language:args.language||"en-US"}); break;
