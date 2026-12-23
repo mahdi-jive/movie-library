@@ -77,7 +77,7 @@ export async function collectionRoutes(request,env,url,user){
     await db.prepare("UPDATE user_collections SET title=?,description=?,is_public=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?").bind(title,description,isPublic,collection.id,user.id).run();
     return json({ok:true});
   }
-  if(request.method==="DELETE" && !action){
+  if(request.method==="DELETE" && !action && !filmPath){
     await db.prepare("DELETE FROM user_collections WHERE id=? AND user_id=?").bind(collection.id,user.id).run();
     return json({ok:true});
   }
