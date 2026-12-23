@@ -575,3 +575,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ui-brand); }
   #public-view .movie-card { transition:none; }
   #public-view .movie-card:hover { transform:none; }
 }
+
+#recommendation-panel .recommendation-login-prompt { display:grid; justify-items:center; gap:10px; padding:22px 16px; }
+#recommendation-panel .recommendation-login-prompt p { margin:0; line-height:1.9; }
+#recommendation-panel .recommendation-login-prompt .btn { min-width:min(100%,240px); }
