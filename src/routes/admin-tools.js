@@ -12,7 +12,8 @@ const entityTables = {
   actors: { table: "actors", relation: "film_actors", key: "actor_id" },
   directors: { table: "directors", relation: "films", key: "director_id" },
   awards: { table: "awards", relation: "award_categories", key: "award_id" },
-  award_categories: { table: "award_categories", relation: "film_awards", key: "award_category_id" }
+  award_categories: { table: "award_categories", relation: "film_awards", key: "award_category_id" },
+  countries: { table: "countries", relation: "films", key: "country_id" }
 };
 
 const asIds = value => Array.isArray(value)
@@ -416,6 +417,20 @@ async function adminTools(request, env, url, user) {
       if (!validText(name, type === "actors" ? 120 : 160, true)) return json({ error: "نام معتبر نیست." }, 400);
       try {
         await env.DB.prepare("UPDATE " + config.table + " SET name=? WHERE id=?").bind(name, id).run();
+        if (type === "countries") await env.DB.prepare("UPDATE films SET country=? WHERE country_id=?").bind(name,id).run();
+        if (type === "actors" || type === "directors") {
+          if (body.aliases !== undefined && (!Array.isArray(body.aliases) || body.aliases.some(x => !validText(x,160,true)))) return json({ error: "فهرست نام‌های جایگزین معتبر نیست." }, 400);
+          if (body.aliases !== undefined) {
+            await env.DB.prepare("DELETE FROM entity_aliases WHERE entity_type=? AND entity_id=?").bind(type,id).run();
+            for (const alias of [...new Set(body.aliases.map(x => String(x).trim()).filter(x => x && x.toLocaleLowerCase() !== name.toLocaleLowerCase()))])
+              await env.DB.prepare("INSERT INTO entity_aliases(entity_type,entity_id,alias) VALUES(?,?,?)").bind(type,id,alias).run();
+          }
+        } else if (type === "countries" && body.aliases !== undefined) {
+          if (!Array.isArray(body.aliases) || body.aliases.some(x => !validText(x,100,true))) return json({ error: "فهرست نام‌های جایگزین معتبر نیست." }, 400);
+          await env.DB.prepare("DELETE FROM country_aliases WHERE country_id=?").bind(id).run();
+          for (const alias of [...new Set(body.aliases.map(x => String(x).trim()).filter(x => x && x.toLocaleLowerCase() !== name.toLocaleLowerCase()))])
+            await env.DB.prepare("INSERT INTO country_aliases(country_id,alias) VALUES(?,?)").bind(id,alias).run();
+        }
         return json({ ok: true });
       } catch { return json({ error: "نام تکراری است یا تغییر انجام نشد." }, 409); }
     }
