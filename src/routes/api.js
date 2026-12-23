@@ -239,7 +239,7 @@ async function api(request, env, url) {
       )
       AND NOT EXISTS (
         SELECT 1 FROM user_watchlist w
-        WHERE w.user_id=? AND w.film_id=f.id AND w.status='watched'
+        WHERE w.user_id=? AND w.film_id=f.id AND w.status IN ('watched','never')
       )
       ORDER BY taste_score DESC,
         CASE WHEN taste_score>0 THEN f.imdb_rating ELSE 0 END DESC,
