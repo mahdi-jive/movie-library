@@ -416,3 +416,162 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ui-brand); }
 @media (max-width: 600px) {
   #recommendation-panel .recommendation-actions > button { min-height: 44px; }
 }
+
+
+/* Public browsing: clear hierarchy, consistent spacing and responsive card geometry. */
+#public-view .public-hero {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  padding:clamp(12px,2vw,18px) 2px 6px;
+}
+#public-view .public-hero h2 { margin:0 0 6px; }
+#public-view .public-hero p { margin:0; line-height:1.8; }
+#public-view .hero-filter-link { flex:0 0 auto; min-height:44px; }
+#public-view #recommendation-panel { scroll-margin-top:18px; }
+#public-view #public-filters { scroll-margin-top:18px; }
+#public-view .filters {
+  grid-template-columns:minmax(0,2fr) repeat(4,minmax(130px,1fr));
+  align-items:center;
+  gap:12px;
+  padding:clamp(14px,2vw,20px);
+}
+#public-view .filters-heading {
+  grid-column:1/-1;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding-bottom:12px;
+  border-bottom:1px solid var(--ui-border);
+}
+#public-view .filters-heading h3 { margin:0 0 4px; font-size:15px; }
+#public-view .filters-heading .section-help { margin:0; line-height:1.8; }
+#public-view .filters-heading .btn { flex:0 0 auto; }
+#public-view .list-toolbar { align-items:center; gap:12px; margin:14px 0; }
+#public-view .list-toolbar-info { display:grid; gap:3px; min-width:0; }
+#public-view #active-filter-summary { margin:0; }
+#public-view .cards { grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr)); gap:16px; }
+#public-view .movie-card {
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  gap:7px;
+  padding:14px;
+  border:1px solid var(--ui-border);
+  border-radius:15px;
+  background:var(--ui-surface);
+  transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+#public-view .movie-card:hover {
+  transform:translateY(-2px);
+  border-color:#c3cbed;
+  box-shadow:0 8px 24px rgb(22 34 58 / 8%);
+}
+#public-view .movie-poster-link,
+#public-view .movie-poster-placeholder {
+  display:grid;
+  place-items:center;
+  width:100%;
+  aspect-ratio:2/3;
+  overflow:hidden;
+  border-radius:11px;
+  background:#edf0f6;
+}
+#public-view .movie-poster { display:block; width:100%; height:100%; aspect-ratio:2/3; object-fit:cover; }
+#public-view .movie-poster-placeholder { gap:8px; align-content:center; color:#7c879b; font-size:12px; }
+#public-view .movie-poster-placeholder svg { width:32px; height:32px; }
+#public-view .movie-card h3 { line-height:1.7; overflow-wrap:anywhere; }
+#public-view .movie-card h3 a { color:var(--ui-text); text-decoration:none; }
+#public-view .movie-card h3 a:hover { color:var(--ui-brand-hover); }
+#public-view .movie-card .original { line-height:1.8; overflow-wrap:anywhere; }
+#public-view .movie-card .meta { margin:2px 0; line-height:1.8; }
+#public-view .movie-card .card-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:auto; padding-top:8px; border-top:1px solid #edf0f5; }
+#public-view .movie-card .subline { min-width:0; line-height:1.7; overflow-wrap:anywhere; }
+#film-detail { scroll-margin-top:16px; }
+#film-detail .detail-toolbar { display:flex; justify-content:space-between; gap:10px; margin-bottom:12px; }
+#film-detail .detail-panel { padding:clamp(14px,2.4vw,24px); }
+#film-detail .detail-header { align-items:start; }
+#film-detail .detail-title { line-height:1.7; overflow-wrap:anywhere; }
+#film-detail .detail-meta { gap:8px; }
+#film-detail .detail-meta span { line-height:1.7; }
+#film-detail .detail-section { padding-top:14px; border-top:1px solid #edf0f5; }
+#film-detail .detail-copy { padding:0 2px; overflow-wrap:anywhere; }
+#film-detail .detail-gallery img { width:100%; object-fit:cover; }
+#public-view .advanced-filter { margin-top:10px; }
+#public-view .advanced-filter > summary { min-height:38px; }
+#public-view .advanced-grid label { min-width:0; line-height:1.8; }
+#public-view .advanced-actions { align-items:end; }
+#public-view .pagination { gap:12px; padding:14px; }
+#public-view .pagination .pages { align-items:center; gap:7px; }
+#public-view .page-size-label { display:flex; align-items:center; gap:8px; }
+
+/* Admin layout: predictable content width and comfortable form/table spacing. */
+#admin-view .admin-main { display:grid; gap:14px; align-content:start; }
+#admin-view .admin-title,
+#admin-view .toolbar,
+#admin-view .tool-panel,
+#admin-view .tablewrap { min-width:0; }
+#admin-view .tool-panel { padding:clamp(14px,2vw,20px); }
+#admin-view .tool-panel h3 { line-height:1.7; margin-bottom:8px; }
+#admin-view .tool-panel p { line-height:1.85; }
+#admin-view .tool-grid { gap:14px; }
+#admin-view .tool-grid label { display:grid; gap:7px; min-width:0; line-height:1.8; }
+#admin-view .toolbar { padding:14px; }
+#admin-view .tablewrap { border-radius:14px; }
+#admin-view .table th,
+#admin-view .table td { padding:12px 14px; line-height:1.7; }
+#admin-view .table tbody tr:focus-within { background:#f5f7fc; }
+#admin-view .admin-title-main { display:flex; align-items:center; gap:12px; min-width:0; }
+#admin-view .admin-title-main > div { min-width:0; }
+#admin-view .admin-title p { line-height:1.8; }
+#admin-view .sidebar-backdrop[aria-hidden="false"] { display:block; }
+#admin-view .sidebar-backdrop { position:fixed; inset:0; z-index:99; background:rgb(13 20 34 / 42%); opacity:0; pointer-events:none; transition:opacity .2s ease; }
+#admin-view .admin-layout.sidebar-open .sidebar-backdrop { opacity:1; pointer-events:auto; }
+#admin-view .navitem { display:flex; align-items:center; gap:10px; text-align:right; }
+#admin-view .nav-label { min-width:0; line-height:1.7; }
+#admin-view .nav-subitem { width:100%; text-align:right; padding:9px 12px; line-height:1.7; }
+#admin-view .field { min-width:0; max-width:100%; }
+#admin-view .tool-actions { display:flex; flex-wrap:wrap; gap:9px; }
+#admin-view .tool-actions > * { max-width:100%; }
+#admin-view .section-help { line-height:1.85; overflow-wrap:anywhere; }
+
+@media (max-width:900px) {
+  #public-view .filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #public-view .filters > #public-q { grid-column:1/-1; }
+  #public-view .filters-heading { grid-column:1/-1; }
+  #public-view .cards { grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr)); }
+}
+@media (max-width:600px) {
+  #public-view .public-hero { align-items:stretch; flex-direction:column; gap:12px; padding-inline:2px; }
+  #public-view .hero-filter-link { width:100%; }
+  #public-view .filters { grid-template-columns:1fr 1fr; gap:9px; padding:13px 12px; }
+  #public-view .filters-heading { align-items:flex-start; flex-direction:column; }
+  #public-view .filters-heading .btn { width:100%; }
+  #public-view .filters > #public-q { grid-column:1/-1; }
+  #public-view .cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  #public-view .movie-card { padding:9px; border-radius:12px; gap:5px; }
+  #public-view .movie-card h3 { font-size:13px; }
+  #public-view .movie-card .original,
+  #public-view .movie-card .meta,
+  #public-view .movie-card .subline { font-size:10px; }
+  #public-view .movie-poster-link,
+  #public-view .movie-poster-placeholder { border-radius:9px; }
+  #public-view .list-toolbar { align-items:flex-start; }
+  #film-detail .detail-panel { padding:13px 12px; }
+  #film-detail .detail-header { grid-template-columns:minmax(0,1fr); }
+  #film-detail .detail-gallery { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #admin-view .admin-title { align-items:flex-start; padding:14px 12px; }
+  #admin-view .admin-title-main { flex:1 1 100%; }
+  #admin-view .admin-title>#new-film { margin-inline-start:auto; }
+  #admin-view .toolbar .selects { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #admin-view .toolbar .selects .field { min-width:0; }
+  #admin-view .tool-actions > .btn { flex:1 1 100%; }
+  #admin-view .tablewrap { overflow-x:auto; overscroll-behavior-inline:contain; }
+  #admin-view .table { min-width:680px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #public-view .movie-card { transition:none; }
+  #public-view .movie-card:hover { transform:none; }
+}
