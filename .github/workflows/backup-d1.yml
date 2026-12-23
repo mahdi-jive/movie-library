@@ -1,0 +1,68 @@
+name: D1 Backup
+
+on:
+  schedule:
+    - cron: "15 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: movie-library-d1-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate backup configuration
+        shell: bash
+        env:
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::CLOUDFLARE_API_TOKEN secret is missing"; exit 1; }
+          test -n "$BACKUP_ENCRYPTION_KEY" || { echo "::error::Add BACKUP_ENCRYPTION_KEY in repository Actions secrets"; exit 1; }
+
+      - name: Export, compress, encrypt and verify D1
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ad1fba8f649513cbb7c3fa88b59f8557
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p backup
+          npx --yes wrangler@latest d1 export movie-library-db --remote --output=backup/movie-library.sql
+          test -s backup/movie-library.sql
+          gzip -9 backup/movie-library.sql
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
+            -in backup/movie-library.sql.gz \
+            -out backup/movie-library.sql.gz.enc \
+            -pass env:BACKUP_ENCRYPTION_KEY
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -in backup/movie-library.sql.gz.enc \
+            -pass env:BACKUP_ENCRYPTION_KEY | gzip -t
+          sha256sum backup/movie-library.sql.gz.enc > backup/SHA256SUMS
+          rm backup/movie-library.sql.gz
+
+      - name: Upload encrypted backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: movie-library-d1-backup-${{ github.run_id }}
+          path: |
+            backup/movie-library.sql.gz.enc
+            backup/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 90
