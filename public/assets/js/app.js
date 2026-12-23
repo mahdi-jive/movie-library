@@ -266,7 +266,7 @@ async function loadMoodDiscovery(mood='mind'){
  }catch(error){host.innerHTML='<div class="panel empty">'+esc(error.message)+'</div>'}
 }
 $('#mood-options').addEventListener('click',event=>{const button=event.target.closest('[data-mood]');if(button)loadMoodDiscovery(button.dataset.mood)});
-$('#mood-results').addEventListener('click',event=>{const link=event.target.closest('[data-open-film]');if(!link)return;event.preventDefault();writePublicUrl(true,link.dataset.openFilm);loadPublic()});
+$('#mood-results').addEventListener('click',event=>{const bookmark=event.target.closest('[data-card-bookmark]');if(bookmark){event.preventDefault();event.stopPropagation();toggleCardBookmark(bookmark);return}const link=event.target.closest('[data-open-film]');if(!link)return;event.preventDefault();writePublicUrl(true,link.dataset.openFilm);loadPublic()});
 async function loadFilmDetail(id){
  $('#film-detail-content').innerHTML='<div class="panel empty">در حال دریافت اطلاعات فیلم...</div>';
  try{
