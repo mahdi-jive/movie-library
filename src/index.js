@@ -7,14 +7,16 @@ import { runFilmImageBackfill } from "./services/image-backfill.js";
 import { runContentReview } from "./services/content-review.js";
 
 async function serveAssets(request, env, url) {
-  const response = await env.ASSETS.fetch(request);
-  if (!response.ok || request.method !== "GET" || !["/", "/assets/js/app.js"].includes(url.pathname)) {
+  const isSharedCollectionPage = request.method === "GET" && /^\/collections\/[A-Za-z0-9_-]{12,32}\/?$/.test(url.pathname);
+  const assetRequest = isSharedCollectionPage ? new Request(new URL("/", url.origin), request) : request;
+  const response = await env.ASSETS.fetch(assetRequest);
+  if (!response.ok || request.method !== "GET" || !(isSharedCollectionPage || ["/", "/assets/js/app.js"].includes(url.pathname))) {
     return response;
   }
 
   let content = await response.text();
 
-  if (url.pathname === "/") {
+  if (url.pathname === "/" || isSharedCollectionPage) {
     const modalPattern = /<dialog\b(?=[^>]*\bid=["']login-modal["'])[^>]*>[\s\S]*?<\/dialog>/i;
     const loginMarkup = '<dialog id="login-modal" class="modal"><div class="loginbox"><button class="close" id="login-close" style="float:left">×</button><div class="logo">♙</div><h2>ورود به حساب</h2><p>با حساب ایمیل مدیر یا GitHub وارد شوید.</p><form id="email-login-form"><label>ایمیل<input class="field" name="email" type="email" autocomplete="username" required maxlength="254"></label><label>رمز عبور<input class="field" name="password" type="password" autocomplete="current-password" required maxlength="256"></label><button class="btn primary" type="submit" id="email-login-submit">ورود با ایمیل</button></form><div class="section-help">یا</div><a class="btn primary" href="/auth/github">ورود با GitHub</a><p id="login-error" role="alert"></p></div></dialog>';
 
