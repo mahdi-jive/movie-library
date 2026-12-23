@@ -214,7 +214,7 @@ $('#collection-create-form').onsubmit=async event=>{
 $('#my-collections').addEventListener('click',async event=>{
  if(event.target.closest('#collections-refresh')){await loadMyCollections();return}
  const share=event.target.closest('[data-collection-share]');
- if(share){const url=location.origin+'/api/public/collections/'+encodeURIComponent(share.dataset.collectionShare);try{await navigator.clipboard.writeText(url);$('#my-collections-status').textContent='پیوند مجموعه کپی شد.'}catch{$('#my-collections-status').textContent=url}return}
+ if(share){const url=location.origin+'/collections/'+encodeURIComponent(share.dataset.collectionShare);try{await navigator.clipboard.writeText(url);$('#my-collections-status').textContent='پیوند مجموعه کپی شد.'}catch{$('#my-collections-status').textContent=url}return}
  const toggle=event.target.closest('[data-collection-toggle]');
  if(toggle){toggle.disabled=true;try{const c=userCollections.find(x=>String(x.id)===toggle.dataset.collectionToggle);const response=await fetch('/api/collections/'+c.id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({is_public:!c.is_public})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'تغییر وضعیت مجموعه ناموفق بود');await loadMyCollections()}catch(error){$('#my-collections-status').textContent=error.message;toggle.disabled=false}return}
  const remove=event.target.closest('[data-collection-delete]');
@@ -584,5 +584,20 @@ $('#check-images').onclick=async()=>{const b=$('#check-images');b.disabled=true;
 async function loadEntities(){const type=$('#entity-type').value,host=$('#entity-list');host.textContent='در حال بارگذاری...';try{const rows=await adminJson('/api/admin/entities?type='+encodeURIComponent(type));host.innerHTML=rows.map(x=>'<div class="entity-row"><div><b>'+esc(x.name)+'</b>'+(x.award_name?'<small>'+esc(x.award_name)+'</small>':'')+'<small>استفاده در '+fa(x.usage_count)+' مورد</small></div><div><button class="smallbtn" data-entity-edit="'+x.id+'" data-name="'+esc(x.name)+'">تغییر نام</button><button class="smallbtn danger" data-entity-delete="'+x.id+'" data-name="'+esc(x.name)+'">حذف</button></div></div>').join('')||'موردی وجود ندارد.'}catch(e){host.textContent=e.message}}
 $('#load-entities').onclick=loadEntities;$('#entity-type').onchange=loadEntities;
 $('#entity-list').onclick=async e=>{const edit=e.target.closest('[data-entity-edit]'),del=e.target.closest('[data-entity-delete]');if(!edit&&!del)return;const type=$('#entity-type').value,id=(edit||del).dataset[edit?'entityEdit':'entityDelete'],name=(edit||del).dataset.name;if(edit){const next=prompt('نام جدید را وارد کنید:',name);if(!next||next.trim()===name)return;try{await adminJson('/api/admin/entities/'+type+'/'+id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({name:next.trim()})});await loadEntities()}catch(err){alert(err.message)}}else if(confirm('«'+name+'» حذف شود؟')){try{await adminJson('/api/admin/entities/'+type+'/'+id,{method:'DELETE'});await loadEntities()}catch(err){alert(err.message)}}};
-async function start(){const authError=new URLSearchParams(location.search).get('auth'),allowed=await refreshMe(),state=new URLSearchParams(location.search),adminView=allowed&&state.get('view')==='admin';setView(adminView);if(adminView){await loadAdmin();if(adminTabs.includes(state.get('tab'))){activateAdminTab(state.get('tab'),false)}}else{await loadPublic();await loadRecommendation();await loadMoodDiscovery();await loadMyWatchlist();await loadMyCollections()}if(authError){$('#login-error').textContent='ورود با GitHub ناموفق بود؛ دوباره تلاش کنید.';login.showModal();history.replaceState({},'',location.pathname)}}
+async function loadSharedCollection(slug){
+ const host=$('#shared-collection-content'),section=$('#shared-collection-view');
+ section.classList.remove('hidden');
+ $('#public-view').classList.add('hidden');$('#film-detail').classList.add('hidden');$('#my-watchlist')?.classList.add('hidden');$('#my-collections')?.classList.add('hidden');
+ host.innerHTML='<div class="panel empty">در حال دریافت مجموعه...</div>';
+ try{
+  const response=await fetch('/api/public/collections/'+encodeURIComponent(slug),{cache:'no-store'}),data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||'این مجموعه عمومی در دسترس نیست.');
+  const c=data.collection||{};
+  document.title=(c.title||'مجموعه فیلم')+' | Movie Library';
+  $('#shared-collection-title').textContent=c.title||'مجموعه فیلم';
+  $('#shared-collection-description').textContent=c.description||'مجموعه‌ای از فیلم‌های منتخب';
+  host.innerHTML=(c.films||[]).map(f=>'<article class="panel movie-card">'+(f.primary_image_url?'<img class="movie-poster" loading="lazy" src="'+esc(f.primary_image_url)+'" alt="'+esc(f.title_fa)+'">':'')+'<h3>'+esc(f.title_fa)+'</h3><p>'+esc(f.title_original)+'</p><div class="meta">'+fa(f.release_year)+' · IMDb '+esc(f.imdb_rating??'—')+'</div><p class="section-help">'+esc((f.genres||[]).join('، '))+'</p><a class="btn light" href="/?film='+encodeURIComponent(f.id)+'">جزئیات فیلم</a></article>').join('')||'<div class="panel empty">هنوز فیلمی به این مجموعه اضافه نشده است.</div>';
+ }catch(error){host.innerHTML='<div class="panel empty">'+esc(error.message)+'</div>'}
+}
+async function start(){const shared=location.pathname.match(/^\\/collections\\/([A-Za-z0-9_-]{12,32})\\/?$/);if(shared){await loadSharedCollection(shared[1]);return}const authError=new URLSearchParams(location.search).get('auth'),allowed=await refreshMe(),state=new URLSearchParams(location.search),adminView=allowed&&state.get('view')==='admin';setView(adminView);if(adminView){await loadAdmin();if(adminTabs.includes(state.get('tab'))){activateAdminTab(state.get('tab'),false)}}else{await loadPublic();await loadRecommendation();await loadMoodDiscovery();await loadMyWatchlist();await loadMyCollections()}if(authError){$('#login-error').textContent='ورود با GitHub ناموفق بود؛ دوباره تلاش کنید.';login.showModal();history.replaceState({},'',location.pathname)}}
 start();
