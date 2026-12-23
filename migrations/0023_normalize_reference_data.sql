@@ -137,7 +137,15 @@ END;
 
 CREATE TRIGGER sync_film_country_update
 AFTER UPDATE OF country ON films
-BEGIN
+WHEN NEW.country_id IS NOT (
+  SELECT id FROM countries WHERE lower(trim(name))=lower(trim(
+    COALESCE((SELECT c.name FROM country_aliases a JOIN countries c ON c.id=a.country_id
+      WHERE lower(trim(a.alias))=lower(trim(NEW.country)) LIMIT 1),trim(NEW.country))
+  )) LIMIT 1
+) OR (NEW.country IS NOT NULL AND NEW.country <> COALESCE(
+  (SELECT c.name FROM country_aliases a JOIN countries c ON c.id=a.country_id
+   WHERE lower(trim(a.alias))=lower(trim(NEW.country)) LIMIT 1),trim(NEW.country)
+))
   INSERT OR IGNORE INTO countries(name)
   SELECT trim(NEW.country)
   WHERE NEW.country IS NOT NULL AND trim(NEW.country)<>''
