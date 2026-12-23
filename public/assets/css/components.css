@@ -1,0 +1,199 @@
+/* CineVault UI foundation
+   One source of truth for controls. Loaded after feature styles to normalize legacy rules. */
+:root {
+  --ui-brand: #4f5fd5;
+  --ui-brand-hover: #3f4fc2;
+  --ui-brand-soft: #eef0ff;
+  --ui-text: #202b40;
+  --ui-muted: #68758d;
+  --ui-border: #d7deea;
+  --ui-surface: #ffffff;
+  --ui-surface-soft: #f3f5f9;
+  --ui-danger: #b83245;
+  --ui-danger-bg: #fff0f2;
+  --ui-danger-border: #f0c5cc;
+  --ui-success: #16764d;
+  --ui-focus: 0 0 0 3px rgb(79 95 213 / 22%);
+  --ui-shadow-sm: 0 1px 2px rgb(18 32 58 / 8%);
+  --ui-radius-control: 10px;
+  --ui-control-height: 40px;
+}
+
+/* Shared control geometry and interaction states */
+button, input, select, textarea { font: inherit; }
+button { -webkit-tap-highlight-color: transparent; }
+:where(button, a, input, select, textarea, summary):focus-visible {
+  outline: 0;
+  box-shadow: var(--ui-focus);
+}
+:where(button, input, select, textarea):disabled,
+:where(button, input, select, textarea)[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: .58;
+  filter: saturate(.65);
+}
+:where(.btn, .smallbtn, .pagebtn, .sidebar-icon-btn, .close, .image-actions button) {
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-control);
+  font-weight: 700;
+  line-height: 1.35;
+  text-decoration: none;
+  user-select: none;
+  cursor: pointer;
+  transition: color .16s ease, background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .12s ease;
+}
+:where(.btn, .pagebtn, .smallbtn):active:not(:disabled) { transform: translateY(1px); }
+:where(.btn, .pagebtn, .smallbtn):focus-visible,
+:where(.sidebar-icon-btn, .close):focus-visible { z-index: 1; }
+
+/* Button variants: primary, secondary, outline, danger */
+.btn {
+  min-height: var(--ui-control-height);
+  padding: 9px 14px;
+  font-size: 13px;
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.btn.primary {
+  color: #fff;
+  background: var(--ui-brand);
+  border-color: var(--ui-brand);
+  box-shadow: var(--ui-shadow-sm);
+}
+.btn.primary:hover:not(:disabled) { background: var(--ui-brand-hover); border-color: var(--ui-brand-hover); }
+.btn.light {
+  color: #34415b;
+  background: var(--ui-surface-soft);
+  border-color: var(--ui-border);
+}
+.btn.light:hover:not(:disabled) { color: var(--ui-text); background: #e9edf5; border-color: #c5cede; }
+.btn.outline {
+  color: #3b4962;
+  background: var(--ui-surface);
+  border-color: #bfc9d9;
+}
+.btn.outline:hover:not(:disabled) { color: var(--ui-brand-hover); background: #f8f9ff; border-color: #8996df; }
+.btn.danger, .btn.danger:hover:not(:disabled) {
+  color: var(--ui-danger);
+  background: var(--ui-danger-bg);
+  border-color: var(--ui-danger-border);
+}
+.btn.danger:hover:not(:disabled) { background: #ffe5e9; border-color: #e6aab4; }
+
+/* Header is the only dark surface using a light outline button. */
+.top .btn.outline {
+  color: #fff;
+  background: rgb(255 255 255 / 8%);
+  border-color: rgb(255 255 255 / 35%);
+}
+.top .btn.outline:hover:not(:disabled) {
+  color: #fff;
+  background: rgb(255 255 255 / 16%);
+  border-color: rgb(255 255 255 / 60%);
+}
+.top .btn.light { color: #26334b; background: #fff; border-color: #fff; }
+
+/* Compact controls keep a visible surface even when they contain only an icon. */
+.smallbtn { min-height: 32px; padding: 6px 9px; font-size: 12px; color: #34415b; background: var(--ui-surface-soft); border-color: var(--ui-border); }
+.smallbtn:hover:not(:disabled) { background: #e9edf5; border-color: #c5cede; }
+.smallbtn.danger { color: var(--ui-danger); background: var(--ui-danger-bg); border-color: var(--ui-danger-border); }
+.pagebtn { min-width: 36px; min-height: 36px; padding: 6px 11px; color: #34415b; background: var(--ui-surface); border-color: var(--ui-border); font-size: 12px; }
+.pagebtn:hover:not(:disabled) { color: var(--ui-brand-hover); background: var(--ui-brand-soft); border-color: #b9c1f4; }
+.pagebtn.active { color: #3444b2; background: var(--ui-brand-soft); border-color: #b9c1f4; }
+.sidebar-icon-btn, .close {
+  width: 36px; height: 36px; min-width: 36px; padding: 0;
+  color: #43516b; background: var(--ui-surface-soft); border-color: var(--ui-border);
+}
+.sidebar-icon-btn:hover:not(:disabled), .close:hover:not(:disabled) { color: var(--ui-brand-hover); background: var(--ui-brand-soft); border-color: #c5cbf4; }
+
+/* Icon-only actions must look clickable, have a stable hit target and retain their accessible name. */
+.icon-only-action {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 40px;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 !important;
+  border: 1px solid #c7d0df !important;
+  border-radius: 10px !important;
+  color: #35435d !important;
+  background: #f1f4f9 !important;
+  box-shadow: var(--ui-shadow-sm);
+  font-size: 19px;
+  line-height: 1;
+}
+.icon-only-action:hover:not(:disabled) {
+  color: var(--ui-brand-hover) !important;
+  background: var(--ui-brand-soft) !important;
+  border-color: #aeb8ed !important;
+}
+.icon-only-action:active:not(:disabled) { transform: translateY(1px); }
+.icon-only-action .button-label {
+  position: absolute !important; width: 1px !important; height: 1px !important;
+  padding: 0 !important; margin: -1px !important; overflow: hidden !important;
+  clip: rect(0,0,0,0) !important; white-space: nowrap !important; border: 0 !important;
+}
+#recommendation-refresh, #watchlist-refresh {
+  color: #34415b !important;
+  background: #edf1f7 !important;
+  border-color: #c7d0df !important;
+}
+#recommendation-refresh:hover:not(:disabled), #watchlist-refresh:hover:not(:disabled) {
+  color: var(--ui-brand-hover) !important;
+  background: var(--ui-brand-soft) !important;
+  border-color: #aeb8ed !important;
+}
+
+/* Form controls use the same border, radius and focus language. */
+.field, .tag-editor, .watchlist-card-status .field {
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius-control);
+}
+.field:focus, .tag-editor:focus-within {
+  border-color: #8996df;
+  box-shadow: var(--ui-focus);
+}
+.field::placeholder { color: #8994a8; opacity: 1; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--ui-brand); }
+
+/* Recommendation actions have explicit semantic hierarchy and never rely on white-on-white. */
+.recommendation-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; width: 100%; }
+.recommendation-actions .btn { width: 100%; min-width: 0; min-height: 42px; }
+.recommendation-actions #recommendation-never { grid-column: 1 / -1; justify-self: stretch; }
+.recommendation-actions #recommendation-never.btn.danger {
+  color: #a92d40;
+  background: #fff0f2;
+  border: 1px solid #e8aeb8;
+  font-weight: 800;
+}
+.recommendation-actions #recommendation-never.btn.danger:hover:not(:disabled) { background: #ffe4e8; border-color: #d98b99; }
+
+/* Navigation and sort controls should read as controls without competing with primary actions. */
+.navitem, .nav-subitem, .sort-header {
+  border-radius: 9px;
+  transition: color .16s ease, background-color .16s ease, border-color .16s ease;
+}
+.sort-header:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+
+/* Avoid clipped labels and tiny tap targets on phones. */
+@media (max-width: 600px) {
+  .btn { min-height: 40px; padding: 8px 11px; font-size: 12px; }
+  .icon-only-action { flex-basis: 40px; width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
+  .recommendation-actions { grid-template-columns: minmax(0, 1fr); }
+  .recommendation-actions #recommendation-never { grid-column: 1; }
+  .top-actions .btn { min-height: 38px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}
