@@ -401,8 +401,11 @@ async function adminTools(request, env, url, user) {
       : type === "actors" ? "SELECT e.id,e.name,COUNT(r.film_id) AS usage_count FROM actors e LEFT JOIN film_actors r ON r.actor_id=e.id GROUP BY e.id ORDER BY e.name"
       : type === "directors" ? "SELECT e.id,e.name,COUNT(f.id) AS usage_count FROM directors e LEFT JOIN films f ON f.director_id=e.id GROUP BY e.id ORDER BY e.name"
       : type === "awards" ? "SELECT e.id,e.name,COUNT(r.award_id) AS usage_count FROM awards e LEFT JOIN award_categories r ON r.award_id=e.id GROUP BY e.id ORDER BY e.name"
+      : type === "countries" ? "SELECT e.id,e.name,COUNT(f.id) AS usage_count FROM countries e LEFT JOIN films f ON f.country_id=e.id GROUP BY e.id ORDER BY e.name"
       : "SELECT e.id,e.name,a.name AS award_name,COUNT(r.film_id) AS usage_count FROM award_categories e JOIN awards a ON a.id=e.award_id LEFT JOIN film_awards r ON r.award_category_id=e.id GROUP BY e.id ORDER BY a.name,e.name";
     const { results = [] } = await env.DB.prepare(query).all();
+    if (type === "actors" || type === "directors") for (const item of results) { const a=await env.DB.prepare("SELECT alias FROM entity_aliases WHERE entity_type=? AND entity_id=? ORDER BY alias").bind(type,item.id).all(); item.aliases=a.results.map(x=>x.alias); }
+    if (type === "countries") for (const item of results) { const a=await env.DB.prepare("SELECT alias FROM country_aliases WHERE country_id=? ORDER BY alias").bind(item.id).all(); item.aliases=a.results.map(x=>x.alias); }
     return json(results);
   }
 
@@ -454,18 +457,17 @@ async function adminTools(request, env, url, user) {
     if (request.method === "PATCH") {
       const body = await request.json().catch(() => null), name = String(body?.name || "").trim();
       if (!validText(name, type === "actors" ? 120 : 160, true)) return json({ error: "نام معتبر نیست." }, 400);
+      if ((type === "actors" || type === "directors" || type === "countries") && body?.aliases !== undefined && (!Array.isArray(body.aliases) || body.aliases.some(x => !validText(x,160,true)))) return json({ error: "فهرست نام‌های جایگزین معتبر نیست." }, 400);
       try {
         await env.DB.prepare("UPDATE " + config.table + " SET name=? WHERE id=?").bind(name, id).run();
         if (type === "countries") await env.DB.prepare("UPDATE films SET country=? WHERE country_id=?").bind(name,id).run();
         if (type === "actors" || type === "directors") {
-          if (body.aliases !== undefined && (!Array.isArray(body.aliases) || body.aliases.some(x => !validText(x,160,true)))) return json({ error: "فهرست نام‌های جایگزین معتبر نیست." }, 400);
           if (body.aliases !== undefined) {
             await env.DB.prepare("DELETE FROM entity_aliases WHERE entity_type=? AND entity_id=?").bind(type,id).run();
             for (const alias of [...new Set(body.aliases.map(x => String(x).trim()).filter(x => x && x.toLocaleLowerCase() !== name.toLocaleLowerCase()))])
               await env.DB.prepare("INSERT INTO entity_aliases(entity_type,entity_id,alias) VALUES(?,?,?)").bind(type,id,alias).run();
           }
         } else if (type === "countries" && body.aliases !== undefined) {
-          if (!Array.isArray(body.aliases) || body.aliases.some(x => !validText(x,100,true))) return json({ error: "فهرست نام‌های جایگزین معتبر نیست." }, 400);
           await env.DB.prepare("DELETE FROM country_aliases WHERE country_id=?").bind(id).run();
           for (const alias of [...new Set(body.aliases.map(x => String(x).trim()).filter(x => x && x.toLocaleLowerCase() !== name.toLocaleLowerCase()))])
             await env.DB.prepare("INSERT INTO country_aliases(country_id,alias) VALUES(?,?)").bind(id,alias).run();
