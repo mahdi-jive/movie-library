@@ -1,18 +1,18 @@
 (() => {
-  const iconRules = [
-    [/جستجو|جستجوی|search/i, "⌕"], [/فیلتر|filter/i, "⏷"], [/مرتب|sort/i, "⇅"],
-    [/ویرایش|edit/i, "✎"], [/حذف|پاک کردن|لغو توکن|delete|remove/i, "⌫"],
-    [/بستن|انصراف|close|cancel/i, "×"], [/بازگشت|قبلی|back/i, "←"],
-    [/علاقه|پسند|favorite|like/i, "♡"], [/بروزرسانی|به.?روزرسانی|تازه|refresh|بارگذاری مجدد/i, "↻"],
-    [/افزودن|ثبت|ساخت|new|add|create/i, "+"], [/اشتراک.?گذاری|share/i, "↗"],
-    [/ورود|login/i, "↪"], [/خروج|logout/i, "⇥"], [/ذخیره|save/i, "▣"],
-    [/دانلود|download|خروجی/i, "↓"], [/آپلود|upload|انتخاب فایل/i, "↑"],
-    [/تأیید|تایید|approve|اعمال/i, "✓"], [/رد|reject/i, "⊘"],
-    [/اجر|شروع|run|بررسی|check|تست/i, "▶"], [/نمایش|مشاهده|view|جزئیات/i, "◉"],
-    [/صفحه بعد|بعدی|next/i, "→"], [/برو/i, "↪"], [/کپی|copy/i, "▢"],
-    [/پیشنهاد/i, "✦"], [/داشبورد|overview/i, "▦"], [/فیلم|کتابخانه/i, "▣"],
-    [/نظر|comment/i, "▤"], [/داده|data/i, "▤"], [/کیفیت|quality/i, "✓"],
-    [/تنظیم|setting/i, "⚙"], [/tmdb/i, "▣"]
+  const rules = [
+    [/جستجو|جستجوی|search/i, "search"], [/فیلتر|filter/i, "filter"], [/مرتب|sort/i, "arrow-up-down"],
+    [/ویرایش|edit/i, "pencil"], [/حذف|پاک کردن|لغو توکن|delete|remove/i, "trash-2"],
+    [/بستن|انصراف|close|cancel/i, "x"], [/بازگشت|قبلی|back/i, "arrow-right"],
+    [/علاقه|پسند|favorite|like/i, "heart"], [/بروزرسانی|به.?روزرسانی|تازه|refresh|بارگذاری مجدد/i, "refresh-cw"],
+    [/افزودن|ثبت|ساخت|new|add|create/i, "plus"], [/اشتراک.?گذاری|share/i, "share-2"],
+    [/ورود|login/i, "log-in"], [/خروج|logout/i, "log-out"], [/ذخیره|save/i, "save"],
+    [/دانلود|download|خروجی/i, "download"], [/آپلود|upload|انتخاب فایل/i, "upload"],
+    [/تأیید|تایید|approve|اعمال/i, "check"], [/رد کن|رد|reject/i, "skip-forward"],
+    [/اجر|شروع|run|بررسی|check|تست/i, "play"], [/نمایش|مشاهده|view|جزئیات/i, "eye"],
+    [/صفحه بعد|بعدی|next/i, "chevron-left"], [/برو/i, "arrow-left"], [/کپی|copy/i, "copy"],
+    [/پیشنهاد/i, "sparkles"], [/داشبورد|overview/i, "layout-dashboard"], [/فیلم|کتابخانه/i, "clapperboard"],
+    [/نظر|comment/i, "message-square"], [/داده|data/i, "database"], [/کیفیت|quality/i, "shield-check"],
+    [/تنظیم|setting/i, "settings"], [/tmdb/i, "film"]
   ];
   const iconOnly = ".rowactions .smallbtn, .image-actions button, .tag-chip button, button.close, .sidebar-icon-btn";
   function enhance(root) {
@@ -20,15 +20,15 @@
     if (root.matches?.("button, a.btn")) nodes.push(root);
     root.querySelectorAll?.("button, a.btn").forEach(el => nodes.push(el));
     for (const el of nodes) {
-      if (el.dataset.iconEnhanced || el.querySelector(".nav-icon,.btn-icon,.button-label")) continue;
+      if (el.dataset.iconEnhanced || el.querySelector(".nav-icon,.btn-icon,.button-label,[data-lucide]")) continue;
       const label = (el.getAttribute("aria-label") || el.getAttribute("title") || el.textContent || "").replace(/\s+/g, " ").trim();
       if (!label || el.children.length) continue;
-      const rule = iconRules.find(([pattern]) => pattern.test(label));
+      const rule = rules.find(([pattern]) => pattern.test(label));
       if (!rule) continue;
-      const icon = document.createElement("span");
-      icon.className = "btn-icon";
+      const icon = document.createElement("i");
+      icon.setAttribute("data-lucide", rule[1]);
       icon.setAttribute("aria-hidden", "true");
-      icon.textContent = rule[1];
+      icon.className = "btn-icon";
       const text = document.createElement("span");
       text.className = "button-label";
       text.textContent = label;
@@ -40,6 +40,7 @@
         if (!el.hasAttribute("title")) el.setAttribute("title", label);
       }
     }
+    if (window.lucide?.createIcons) window.lucide.createIcons({attrs:{ "stroke-width": 1.8 }});
   }
   function start() {
     enhance(document.body);
@@ -47,6 +48,7 @@
       for (const record of records) for (const node of record.addedNodes) {
         if (node.nodeType === 1) enhance(node);
       }
+      if (window.lucide?.createIcons) window.lucide.createIcons({attrs:{ "stroke-width": 1.8 }});
     });
     observer.observe(document.body, { childList: true, subtree: true });
   }
