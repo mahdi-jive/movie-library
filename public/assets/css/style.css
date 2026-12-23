@@ -259,3 +259,13 @@
  .top-actions .btn{padding:7px 9px}
  .rowactions .smallbtn.icon-only-action{flex-basis:32px}
 }
+
+
+/* Keep all recommendation actions visible on narrow cards */
+.recommendation-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+.recommendation-actions .btn{width:100%;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.45;text-align:center;padding:9px 8px}
+.recommendation-actions #recommendation-never{grid-column:1/-1}
+@media(max-width:600px){
+ .recommendation-actions{grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ .recommendation-actions .btn{flex:initial;font-size:12px}
+}
