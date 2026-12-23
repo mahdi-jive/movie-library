@@ -142,7 +142,7 @@ async function api(request, env, url) {
     }
     const body=await request.json().catch(()=>null);
     const status=body?.status||"planned";
-    if(!["planned","watching","watched"].includes(status))return json({error:"وضعیت تماشا معتبر نیست."},400);
+    if(!["planned","watched"].includes(status))return json({error:"وضعیت تماشا معتبر نیست."},400);
     await env.DB.prepare(`
       INSERT INTO user_watchlist(user_id,film_id,status) VALUES(?,?,?)
       ON CONFLICT(user_id,film_id) DO UPDATE SET status=excluded.status,updated_at=CURRENT_TIMESTAMP
@@ -221,7 +221,7 @@ async function api(request, env, url) {
           WHERE seed.id IN (
             SELECT film_id FROM film_ratings WHERE user_id=? AND rating>=7
             UNION
-            SELECT film_id FROM user_watchlist WHERE user_id=? AND status IN ('watching','watched')
+            SELECT film_id FROM user_watchlist WHERE user_id=? AND status='watched'
           ) AND seed.id<>f.id
         ) AS taste_score
       FROM films f
