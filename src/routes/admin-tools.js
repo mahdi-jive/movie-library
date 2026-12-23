@@ -477,6 +477,7 @@ async function adminTools(request, env, url, user) {
     }
     const usage = await env.DB.prepare("SELECT COUNT(*) AS n FROM " + config.relation + " WHERE " + config.key + "=?").bind(id).first();
     if (Number(usage?.n || 0) > 0) return json({ error: "این مورد در اطلاعات فیلم‌ها استفاده شده است؛ ابتدا وابستگی‌ها را اصلاح کنید.", usage: Number(usage.n) }, 409);
+    if (type === "actors" || type === "directors") await env.DB.prepare("DELETE FROM entity_aliases WHERE entity_type=? AND entity_id=?").bind(type,id).run();
     await env.DB.prepare("DELETE FROM " + config.table + " WHERE id=?").bind(id).run();
     return json({ ok: true });
   }
