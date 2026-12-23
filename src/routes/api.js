@@ -252,7 +252,13 @@ async function api(request, env, url) {
     const film=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(filmId).first();
     if(!film)return json({error:"فیلم پیدا نشد."},404);
     await env.DB.prepare("INSERT INTO user_film_recommendation_states(user_id,film_id,state) VALUES(?,?,?) ON CONFLICT(user_id,film_id) DO UPDATE SET state=excluded.state,updated_at=CURRENT_TIMESTAMP").bind(user.id,filmId,state).run();
-    return json({ok:true,state});
+    if(state==="seen"){
+      await env.DB.prepare(`
+        INSERT INTO user_watchlist(user_id,film_id,status) VALUES(?,?,"watched")
+        ON CONFLICT(user_id,film_id) DO UPDATE SET status="watched",updated_at=CURRENT_TIMESTAMP
+      `).bind(user.id,filmId).run();
+    }
+    return json({ok:true,state,watchlist_status:state==="seen"?"watched":null});
   }
   const filmFeedbackPath=url.pathname.match(/^\/api\/films\/(\d+)\/(rating|comments)$/);
   if(filmFeedbackPath && ["PUT","POST"].includes(request.method)){
