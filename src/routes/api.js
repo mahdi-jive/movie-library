@@ -168,12 +168,9 @@ async function api(request, env, url) {
     const selected=moods[mood];
     if(!selected)return json({error:"حال‌وهوای انتخاب‌شده معتبر نیست."},400);
     const patterns=selected.patterns.map(value=>"%"+value.toLowerCase()+"%");
-    const rankedPlaceholders=patterns.map(()=> "LOWER(ranked_g.name) LIKE ?").join(" OR ");
     const matchPlaceholders=patterns.map(()=> "LOWER(g.name) LIKE ?").join(" OR ");
     const rows=await env.DB.prepare(`
-      SELECT f.*,d.name AS director,
-        (SELECT COUNT(*) FROM film_genres ranked_fg JOIN genres ranked_g ON ranked_g.id=ranked_fg.genre_id
-          WHERE ranked_fg.film_id=f.id AND (${rankedPlaceholders})) AS mood_match_count
+      SELECT f.*,d.name AS director
       FROM films f
       LEFT JOIN directors d ON d.id=f.director_id
       WHERE EXISTS(
@@ -182,7 +179,7 @@ async function api(request, env, url) {
       )
       ORDER BY RANDOM()
       LIMIT 12
-    `).bind(...patterns,...patterns).all();
+    `).bind(...patterns).all();
     return json({mood,label:selected.label,items:await hydrateFilmList(env.DB,rows.results||[])});
   }
   const similarFilmPath=url.pathname.match(/^\/api\/v1\/films\/(\d+)\/similar$/);
