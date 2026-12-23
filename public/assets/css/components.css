@@ -272,3 +272,147 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ui-brand); }
   .tool-panel { padding: 14px 12px; }
   .modalbody { padding: 16px 14px; }
 }
+
+
+/* Final admin layout contract: one desktop grid, one mobile drawer. */
+#admin-view .admin-layout {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+  width: 100%;
+  min-width: 0;
+}
+#admin-view #admin-sidebar {
+  position: sticky;
+  inset: auto;
+  top: 16px;
+  grid-column: 1;
+  grid-row: 1;
+  width: auto;
+  min-width: 0;
+  height: calc(100vh - 32px);
+  min-height: 420px;
+  max-height: calc(100vh - 32px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  transform: none;
+  z-index: 2;
+  padding: 13px 11px;
+  border: 1px solid var(--ui-border);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: var(--ui-shadow-sm);
+}
+#admin-view .admin-main {
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+#admin-view .admin-layout.sidebar-collapsed { grid-template-columns: 76px minmax(0, 1fr); }
+#admin-view .admin-layout.sidebar-collapsed #admin-sidebar { padding-inline: 7px; }
+#admin-view .admin-layout.sidebar-collapsed .side-brand > div,
+#admin-view .admin-layout.sidebar-collapsed .side-section-label,
+#admin-view .admin-layout.sidebar-collapsed .nav-label,
+#admin-view .admin-layout.sidebar-collapsed .nav-chevron,
+#admin-view .admin-layout.sidebar-collapsed .nav-submenu { display: none; }
+#admin-view .admin-layout.sidebar-collapsed .navitem { justify-content: center; padding-inline: 5px; }
+#admin-view .side-brand { min-height: 54px; }
+#admin-view .side-brand-mark { display: grid; place-items: center; flex: 0 0 37px; }
+#admin-view .side-brand-mark svg { width: 21px; height: 21px; }
+#admin-view .navitem { min-height: 43px; margin: 3px 0; }
+#admin-view .nav-icon { display: inline-grid; place-items: center; width: 21px; height: 21px; flex: 0 0 21px; }
+#admin-view .nav-icon svg { width: 18px; height: 18px; stroke-width: 1.8; }
+#admin-view .navitem.active .nav-icon { color: var(--ui-brand); }
+#admin-view .admin-main > .panel,
+#admin-view .admin-page > .panel { margin-bottom: 14px; }
+#admin-view .admin-title { min-height: 76px; }
+#admin-view .sidebar-icon-btn svg { width: 17px; height: 17px; }
+#admin-view .mobile-sidebar-open { display: none; }
+@media (max-width: 850px) {
+  #admin-view .admin-layout,
+  #admin-view .admin-layout.sidebar-collapsed {
+    display: block;
+    width: 100%;
+  }
+  #admin-view #admin-sidebar {
+    position: fixed;
+    inset: 0 0 0 auto;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(300px, 86vw);
+    max-width: calc(100vw - 42px);
+    height: 100dvh;
+    max-height: 100dvh;
+    min-height: 0;
+    border-radius: 0 0 0 16px;
+    transform: translateX(110%);
+    transition: transform .22s ease;
+    z-index: 100;
+    padding: 16px 13px calc(20px + env(safe-area-inset-bottom));
+  }
+  #admin-view .admin-layout.sidebar-open #admin-sidebar { transform: translateX(0); }
+  #admin-view .admin-main { width: 100%; min-width: 0; }
+  #admin-view .mobile-sidebar-open { display: inline-grid; }
+  #admin-view .admin-layout.sidebar-collapsed #admin-sidebar .side-brand > div,
+  #admin-view .admin-layout.sidebar-collapsed #admin-sidebar .side-section-label,
+  #admin-view .admin-layout.sidebar-collapsed #admin-sidebar .nav-label,
+  #admin-view .admin-layout.sidebar-collapsed #admin-sidebar .nav-chevron { display: initial; }
+  #admin-view .admin-layout.sidebar-collapsed #admin-sidebar .nav-submenu { display: none; }
+  #admin-view .admin-layout.sidebar-collapsed #admin-sidebar .navitem { justify-content: flex-start; padding-inline: 12px; }
+}
+@media (min-width: 851px) {
+  #admin-view .sidebar-backdrop { display: none !important; }
+}
+
+/* Lucide icon sizing and alignment. */
+.btn-icon, .icon-only-action svg, .sidebar-icon-btn svg, .close svg {
+  display: inline-block;
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  stroke-width: 1.8;
+}
+.icon-only-action svg { width: 19px; height: 19px; }
+.btn .button-label { line-height: 1.35; }
+
+/* Recommendation actions: unmistakable visual states on both light and dark surfaces. */
+#recommendation-panel .recommendation-actions { gap: 10px; margin-top: 15px; }
+#recommendation-panel .recommendation-actions > button {
+  min-height: 44px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font-weight: 750;
+  box-shadow: 0 1px 3px rgb(18 32 58 / 12%);
+}
+#recommendation-panel #recommendation-skip {
+  color: #263650 !important;
+  background: #edf2f8 !important;
+  border: 1px solid #b9c7d9 !important;
+}
+#recommendation-panel #recommendation-skip:hover {
+  color: #1c2b43 !important;
+  background: #e1e9f3 !important;
+  border-color: #91a5c1 !important;
+}
+#recommendation-panel #recommendation-never {
+  color: #a32138 !important;
+  background: #fff0f2 !important;
+  border: 1px solid #e3a0ad !important;
+}
+#recommendation-panel #recommendation-never:hover {
+  color: #86172b !important;
+  background: #ffe2e7 !important;
+  border-color: #d77c8e !important;
+}
+#recommendation-panel .recommendation-actions > button:focus-visible {
+  outline: 3px solid rgb(88 104 232 / 35%);
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  #recommendation-panel .recommendation-actions > button { min-height: 44px; }
+}
