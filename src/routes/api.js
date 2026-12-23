@@ -211,9 +211,10 @@ async function api(request, env, url) {
     const excludeId=Math.max(0,Number(url.searchParams.get("exclude"))||0);
     const film=await env.DB.prepare(`
       WITH eligible_films AS (
-        SELECT f.*,d.name AS director
+        SELECT f.*,d.name AS director,h.last_shown_at
         FROM films f
         LEFT JOIN directors d ON d.id=f.director_id
+        LEFT JOIN user_film_recommendation_history h ON h.user_id=? AND h.film_id=f.id
         WHERE NOT EXISTS (
           SELECT 1 FROM user_film_recommendation_states s
           WHERE s.user_id=? AND s.film_id=f.id
@@ -224,12 +225,23 @@ async function api(request, env, url) {
           WHERE w.user_id=? AND w.film_id=f.id AND w.status IN ('watched','never')
         )
         AND (?=0 OR f.id<>?)
-        ORDER BY f.imdb_rating DESC,f.release_year DESC
-        LIMIT 250
+      ),
+      fresh_films AS (
+        SELECT * FROM eligible_films
+        WHERE last_shown_at IS NULL OR last_shown_at<datetime('now','-7 days')
+      ),
+      candidate_pool AS (
+        SELECT fresh_films.*,0 AS fallback_mode FROM fresh_films
+        UNION ALL
+        SELECT eligible_films.*,1 AS fallback_mode
+        FROM eligible_films
+        WHERE NOT EXISTS (SELECT 1 FROM fresh_films)
       ),
       candidate_films AS (
-        SELECT * FROM eligible_films
-        ORDER BY RANDOM()
+        SELECT * FROM candidate_pool
+        ORDER BY fallback_mode,
+          CASE WHEN fallback_mode=1 THEN COALESCE(last_shown_at,'0001-01-01') END ASC,
+          RANDOM()
         LIMIT 60
       ),
       scored_films AS (
@@ -254,12 +266,20 @@ async function api(request, env, url) {
         FROM candidate_films
       )
       SELECT * FROM scored_films
-      ORDER BY taste_score DESC,
+      ORDER BY CASE WHEN fallback_mode=1 THEN COALESCE(last_shown_at,'0001-01-01') END ASC,
+        taste_score DESC,
         CASE WHEN taste_score>0 THEN imdb_rating ELSE 0 END DESC,
         RANDOM()
       LIMIT 1
-    `).bind(user.id,user.id,excludeId,excludeId,user.id,user.id).first();
+    `).bind(user.id,user.id,user.id,excludeId,excludeId,user.id,user.id).first();
     if(!film)return json({film:null,message:"فعلاً فیلم تازه‌ای برای پیشنهاد باقی نمانده است."});
+    await env.DB.prepare(`
+      INSERT INTO user_film_recommendation_history(user_id,film_id,last_shown_at,shown_count)
+      VALUES(?,?,CURRENT_TIMESTAMP,1)
+      ON CONFLICT(user_id,film_id) DO UPDATE SET
+        last_shown_at=CURRENT_TIMESTAMP,
+        shown_count=user_film_recommendation_history.shown_count+1
+    `).bind(user.id,film.id).run();
     const [item]=await hydrateFilmList(env.DB,[film]);
     return json({film:item});
   }
