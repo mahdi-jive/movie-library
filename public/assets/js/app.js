@@ -170,7 +170,7 @@ async function loadMyWatchlist(filter=watchlistFilter){
   const response=await fetch('/api/watchlist');const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'دریافت فهرست شخصی ناموفق بود');
   const items=(data.items||[]).filter(item=>filter==='all'||item.watchlist_status===filter);
-  host.innerHTML=items.map(item=>'<article class="panel movie-card">'+(item.primary_image_url?'<a href="'+esc(filmUrl(item.id))+'" data-open-film="'+item.id+'"><img class="movie-poster" loading="lazy" src="'+esc(item.primary_image_url)+'" alt="'+esc(item.title_fa)+'"></a>':'')+'<h3><a href="'+esc(filmUrl(item.id))+'" data-open-film="'+item.id+'">'+esc(item.title_fa)+'</a></h3><div class="original">'+esc(item.title_original)+' · '+yearBadge(item.release_year)+'</div><div class="meta"><span class="rating">★ '+Number(item.imdb_rating).toFixed(1)+'/10</span> · '+esc((item.genres||[]).slice(0,2).join('، ')||'بدون ژانر')+'</div><label class="watchlist-card-status">وضعیت تماشا<select class="field" data-watchlist-status="'+item.id+'"><option value="planned" '+(item.watchlist_status==='planned'?'selected':'')+'>می‌خواهم ببینم</option><option value="watching" '+(item.watchlist_status==='watching'?'selected':'')+'>در حال تماشا</option><option value="watched" '+(item.watchlist_status==='watched'?'selected':'')+'>تماشا کرده‌ام</option></select></label><button class="btn light" type="button" data-watchlist-remove="'+item.id+'">حذف از فهرست</button></article>').join('')||'<div class="panel empty">در این بخش هنوز فیلمی ذخیره نشده است.</div>';
+  host.innerHTML=items.map(item=>'<article class="panel movie-card">'+(item.primary_image_url?'<a href="'+esc(filmUrl(item.id))+'" data-open-film="'+item.id+'"><img class="movie-poster" loading="lazy" src="'+esc(item.primary_image_url)+'" alt="'+esc(item.title_fa)+'"></a>':'')+'<h3><a href="'+esc(filmUrl(item.id))+'" data-open-film="'+item.id+'">'+esc(item.title_fa)+'</a></h3><div class="original">'+esc(item.title_original)+' · '+yearBadge(item.release_year)+'</div><div class="meta"><span class="rating">★ '+Number(item.imdb_rating).toFixed(1)+'/10</span> · '+esc((item.genres||[]).slice(0,2).join('، ')||'بدون ژانر')+'</div><div class="watchlist-card-status"><span>وضعیت تماشا</span><div class="watch-status-picker" role="group" aria-label="تغییر وضعیت تماشا">'+[['planned','bookmark','می‌خواهم ببینم'],['watching','play-circle','در حال تماشا'],['watched','check-circle','تماشا کرده‌ام']].map(([value,icon,label])=>'<button type="button" class="watch-status-option '+(item.watchlist_status===value?'is-active':'')+'" data-watchlist-status="'+item.id+'" data-status="'+value+'" aria-pressed="'+(item.watchlist_status===value)+'"><i data-lucide="'+icon+'"></i><span>'+label+'</span></button>').join('')+'</div></div><button class="btn light" type="button" data-watchlist-remove="'+item.id+'">حذف از فهرست</button></article>').join('')||'<div class="panel empty">در این بخش هنوز فیلمی ذخیره نشده است.</div>';
   status.textContent=fa(items.length)+' فیلم در این فهرست نمایش داده می‌شود.';
  }catch(error){host.innerHTML='<div class="panel empty">'+esc(error.message)+'</div>'}
 }
@@ -178,16 +178,21 @@ $('#my-watchlist').addEventListener('click',async event=>{
  const filterButton=event.target.closest('[data-watchlist-filter]');
  if(filterButton){await loadMyWatchlist(filterButton.dataset.watchlistFilter);return}
  if(event.target.closest('#watchlist-refresh')){await loadMyWatchlist();return}
+ const statusButton=event.target.closest('[data-watchlist-status]');
+ if(statusButton){
+  if(!me?.authenticated){login.showModal();return}
+  const group=statusButton.closest('.watch-status-picker');group.querySelectorAll('button').forEach(button=>button.disabled=true);
+  $('#my-watchlist-status').textContent='در حال ذخیره وضعیت...';
+  try{const response=await fetch('/api/watchlist/'+encodeURIComponent(statusButton.dataset.watchlistStatus),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({status:statusButton.dataset.status})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'ذخیره وضعیت ناموفق بود');$('#my-watchlist-status').textContent='وضعیت تماشا ذخیره شد.';await loadMyWatchlist()}
+  catch(error){$('#my-watchlist-status').textContent=error.message;group.querySelectorAll('button').forEach(button=>button.disabled=false)}
+  return;
+ }
  const link=event.target.closest('[data-open-film]');
  if(link){event.preventDefault();writePublicUrl(true,link.dataset.openFilm);await loadPublic();return}
  const remove=event.target.closest('[data-watchlist-remove]');
  if(remove){remove.disabled=true;try{const response=await fetch('/api/watchlist/'+encodeURIComponent(remove.dataset.watchlistRemove),{method:'DELETE'});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'حذف فیلم ناموفق بود');await loadMyWatchlist()}catch(error){$('#my-watchlist-status').textContent=error.message;remove.disabled=false}}
 });
-$('#my-watchlist').addEventListener('change',async event=>{
- const select=event.target.closest('[data-watchlist-status]');if(!select)return;
- select.disabled=true;$('#my-watchlist-status').textContent='در حال ذخیره وضعیت...';
- try{const response=await fetch('/api/watchlist/'+encodeURIComponent(select.dataset.watchlistStatus),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({status:select.value})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'ذخیره وضعیت ناموفق بود');$('#my-watchlist-status').textContent='وضعیت تماشا ذخیره شد.';await loadMyWatchlist()}catch(error){$('#my-watchlist-status').textContent=error.message;select.disabled=false}
-});
+
 async function loadMoodDiscovery(mood='mind'){
  const host=$('#mood-results'),status=$('#mood-status');
  host.innerHTML='<div class="panel empty">در حال پیدا کردن فیلم‌ها...</div>';status.textContent='';
@@ -231,35 +236,32 @@ async function loadFilmDetail(id){
   if(detailArticle){
    const watchlistBar=document.createElement('div');
    watchlistBar.className='watchlist-actions';
-   watchlistBar.innerHTML='<label class="section-help" for="watchlist-status">وضعیت تماشا</label><select id="watchlist-status" class="field"><option value="planned">می‌خواهم ببینم</option><option value="watching">در حال تماشا</option><option value="watched">تماشا کرده‌ام</option></select><button id="watchlist-toggle" class="btn light" type="button">＋ افزودن به فهرست من</button><button id="watchlist-remove" class="btn light" type="button" hidden>حذف از فهرست</button><span id="watchlist-message" class="section-help" aria-live="polite"></span>';
+   watchlistBar.innerHTML='<div class="watchlist-status-heading"><strong>وضعیت تماشا</strong><span>با انتخاب هر گزینه، وضعیت فیلم ذخیره می‌شود.</span></div><div class="watch-status-picker detail-watch-status" id="watchlist-status-picker" role="group" aria-label="وضعیت تماشای فیلم">'+[['planned','bookmark','می‌خواهم ببینم'],['watching','play-circle','در حال تماشا'],['watched','check-circle','تماشا کرده‌ام']].map(([value,icon,label])=>'<button type="button" class="watch-status-option" data-detail-status="'+value+'" aria-pressed="false"><i data-lucide="'+icon+'"></i><span>'+label+'</span></button>').join('')+'</div><button id="watchlist-toggle" class="btn light" type="button">＋ افزودن به فهرست من</button><button id="watchlist-remove" class="btn light" type="button" hidden>حذف از فهرست</button><span id="watchlist-message" class="section-help" aria-live="polite"></span>';
    detailArticle.prepend(watchlistBar);
-   const watchlistButton=watchlistBar.querySelector('#watchlist-toggle'),watchlistRemoveButton=watchlistBar.querySelector('#watchlist-remove'),watchlistSelect=watchlistBar.querySelector('#watchlist-status'),watchlistMessage=watchlistBar.querySelector('#watchlist-message');
-   let savedToWatchlist=false;
-   if(!me?.authenticated){watchlistSelect.disabled=true;watchlistRemoveButton.hidden=true;watchlistMessage.textContent='برای ذخیره فیلم وارد حساب کاربری شوید.'}
+   const watchlistButton=watchlistBar.querySelector('#watchlist-toggle'),watchlistRemoveButton=watchlistBar.querySelector('#watchlist-remove'),watchlistMessage=watchlistBar.querySelector('#watchlist-message'),statusPicker=watchlistBar.querySelector('#watchlist-status-picker');
+   let savedToWatchlist=false,currentWatchStatus='planned';
+   const paintWatchStatus=()=>statusPicker.querySelectorAll('[data-detail-status]').forEach(button=>{const active=savedToWatchlist&&button.dataset.detailStatus===currentWatchStatus;button.classList.toggle('is-active',active);button.setAttribute('aria-pressed',String(active))});
+   const saveWatchStatus=async nextStatus=>{
+    if(!me?.authenticated){login.showModal();return}
+    statusPicker.querySelectorAll('button').forEach(button=>button.disabled=true);watchlistMessage.textContent='در حال ذخیره...';
+    try{const response=await fetch('/api/watchlist/'+encodeURIComponent(id),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({status:nextStatus})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'ذخیره فهرست ناموفق بود');savedToWatchlist=true;currentWatchStatus=nextStatus;watchlistButton.textContent='ذخیره وضعیت';watchlistRemoveButton.hidden=false;watchlistMessage.textContent='وضعیت تماشا ذخیره شد.';paintWatchStatus();await loadMyWatchlist()}
+    catch(error){watchlistMessage.textContent=error.message}
+    finally{statusPicker.querySelectorAll('button').forEach(button=>button.disabled=false)}
+   };
+   statusPicker.addEventListener('click',event=>{const button=event.target.closest('[data-detail-status]');if(button)saveWatchStatus(button.dataset.detailStatus)});
+   if(!me?.authenticated){watchlistRemoveButton.hidden=true;watchlistMessage.textContent='برای ذخیره وضعیت، وارد حساب کاربری شوید.'}
    else{
-    try{const stateResponse=await fetch('/api/watchlist/'+encodeURIComponent(id));const state=await stateResponse.json();if(!stateResponse.ok)throw new Error(state.error||'وضعیت فهرست دریافت نشد');savedToWatchlist=state.saved;if(state.status)watchlistSelect.value=state.status;watchlistButton.textContent=savedToWatchlist?'ذخیره وضعیت':'＋ افزودن به فهرست من';watchlistRemoveButton.hidden=!savedToWatchlist;}
+    try{const stateResponse=await fetch('/api/watchlist/'+encodeURIComponent(id));const state=await stateResponse.json();if(!stateResponse.ok)throw new Error(state.error||'وضعیت فهرست دریافت نشد');savedToWatchlist=state.saved;if(state.status)currentWatchStatus=state.status;watchlistButton.textContent=savedToWatchlist?'ذخیره وضعیت':'＋ افزودن به فهرست من';watchlistRemoveButton.hidden=!savedToWatchlist;paintWatchStatus()}
     catch(error){watchlistMessage.textContent=error.message}
    }
-   watchlistButton.onclick=async()=>{
-    if(!me?.authenticated){login.showModal();return}
-    watchlistButton.disabled=true;watchlistMessage.textContent='در حال ذخیره...';
-    try{
-     const response=await fetch('/api/watchlist/'+encodeURIComponent(id),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({status:watchlistSelect.value})});
-     const result=await response.json().catch(()=>({}));
-     if(!response.ok)throw new Error(result.error||'ذخیره فهرست ناموفق بود');
-     savedToWatchlist=true;watchlistButton.textContent='ذخیره وضعیت';watchlistRemoveButton.hidden=false;
-     watchlistMessage.textContent='وضعیت تماشا ذخیره شد.';
-     await loadMyWatchlist();
-    }catch(error){watchlistMessage.textContent=error.message}
-    finally{watchlistButton.disabled=false}
-   };
+   watchlistButton.onclick=()=>saveWatchStatus(currentWatchStatus);
    watchlistRemoveButton.onclick=async()=>{
     watchlistRemoveButton.disabled=true;watchlistMessage.textContent='در حال حذف...';
     try{
      const response=await fetch('/api/watchlist/'+encodeURIComponent(id),{method:'DELETE'});
      const result=await response.json().catch(()=>({}));
      if(!response.ok)throw new Error(result.error||'حذف از فهرست ناموفق بود');
-     savedToWatchlist=false;watchlistRemoveButton.hidden=true;watchlistButton.textContent='＋ افزودن به فهرست من';
+     savedToWatchlist=false;watchlistRemoveButton.hidden=true;watchlistButton.textContent='＋ افزودن به فهرست من';paintWatchStatus();
      watchlistMessage.textContent='فیلم از فهرست شخصی حذف شد.';
      await loadMyWatchlist();
     }catch(error){watchlistMessage.textContent=error.message}
