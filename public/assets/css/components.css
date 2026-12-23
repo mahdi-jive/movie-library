@@ -613,3 +613,37 @@ html { scroll-behavior: smooth; }
   #collection-detail-panel .movie-card,
   #shared-collection-content .movie-card { padding:9px; }
 }
+
+/* Personal actions on film details: one compact, clearly grouped area. */
+.film-personal-tools{display:grid;gap:12px;margin:18px 0;padding:14px;border:1px solid var(--ui-border);border-radius:16px;background:var(--ui-surface-soft)}
+.film-personal-tools-heading h3{margin:0 0 3px}
+.film-personal-tools-heading .section-help{margin:0}
+.detail-personal-action{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid var(--ui-border);border-radius:12px;background:var(--ui-surface)}
+.detail-action-label{display:flex;align-items:center;gap:10px;flex:1 1 190px;min-width:0}
+.detail-action-label>i,.detail-action-label>svg{width:21px;height:21px;flex:0 0 21px;color:var(--ui-brand)}
+.detail-action-label strong,.detail-action-label span{display:block}
+.detail-action-label strong{font-size:13px;color:var(--ui-text)}
+.detail-action-label span{font-size:11px;color:var(--ui-muted);margin-top:2px}
+.detail-watch-status{display:flex;flex:0 0 auto;gap:5px;padding:3px;background:transparent;border:0}
+.detail-watch-status .watch-status-option{width:40px;min-width:40px;height:38px;min-height:38px;padding:7px}
+.detail-watch-status .watch-status-option i,.detail-watch-status .watch-status-option svg{width:18px;height:18px}
+.detail-personal-action>.section-help{flex:1 1 100%;margin:0}
+.collection-picker{display:grid;gap:10px;flex:1 1 100%;padding:12px;border:1px solid var(--ui-border);border-radius:11px;background:var(--ui-surface-soft)}
+.collection-picker[hidden]{display:none}
+.collection-picker-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.collection-picker-row .field{flex:1 1 180px;min-width:0}
+.collection-inline-create{display:flex;gap:8px;flex-wrap:wrap}
+.collection-inline-create .field{flex:1 1 220px;min-width:0}
+.watchlist-card-status{display:flex;align-items:center;justify-content:flex-start;margin:10px 0 8px}
+.watchlist-card-status .watch-status-picker{display:flex;gap:5px;padding:0;border:0;background:transparent}
+.watchlist-card-status .watch-status-option{width:36px;min-width:36px;height:34px;min-height:34px;padding:5px}
+.watchlist-card-status .watch-status-option i,.watchlist-card-status .watch-status-option svg{width:17px;height:17px}
+.watchlist-card-status .watch-status-option span{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:600px){
+ .film-personal-tools{padding:10px}
+ .detail-personal-action{gap:9px;padding:10px}
+ .detail-action-label{flex-basis:100%}
+ .detail-watch-status{flex:1 1 auto}
+ .collection-picker-row,.collection-inline-create{display:grid;grid-template-columns:minmax(0,1fr)}
+ .collection-picker-row .field,.collection-inline-create .field{width:100%}
+}
