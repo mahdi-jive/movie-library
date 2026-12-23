@@ -100,7 +100,8 @@ export default {
         if (cacheablePublicList) {
           const cache = caches.default;
           const cacheKey = new Request(url.href, { method: "GET" });
-          const cached = await cache.match(cacheKey);
+          let cached = null;
+          try { cached = await cache.match(cacheKey); } catch {}
           if (cached) return cached;
           const response = await api(request, env, url);
           if (response.ok) {
@@ -111,7 +112,7 @@ export default {
               statusText: response.statusText,
               headers
             });
-            await cache.put(cacheKey, cacheable.clone());
+            try { await cache.put(cacheKey, cacheable.clone()); } catch {}
             return cacheable;
           }
           return response;
