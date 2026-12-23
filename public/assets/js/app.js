@@ -1,5 +1,6 @@
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let me=null,adminPage=1,editingId=null,tagValues={genres:[],actors:[]},pendingImages=[],pendingImageUrls=[],filmLinksCache=[],filmAwardsCache=[];
+const savedWatchlistIds=new Set();
 const login=$('#login-modal'),registerModal=$('#register-modal'),filmModal=$('#film-modal'),linksModal=$('#links-modal'),awardsModal=$('#awards-modal');
 
 const accountModal=$('#account-modal');
@@ -172,7 +173,7 @@ function renderPublic(data){
  }else{
   $('#public-films').innerHTML=data.items.map(f=>{
    const dub=f.dubbed_fa==='yes'?'<span class="dub-icon" title="دوبله فارسی دارد" aria-label="دوبله فارسی دارد">✓</span>':f.dubbed_fa==='no'?'<span class="dub-icon no" title="دوبله فارسی ندارد" aria-label="دوبله فارسی ندارد">×</span>':'<span class="dub-icon unknown" title="وضعیت دوبله نامشخص" aria-label="وضعیت دوبله نامشخص">؟</span>';
-   return '<article class="panel movie-card">'+(f.primary_image_url?'<a class="movie-poster-link" href="'+esc(filmUrl(f.id))+'" data-open-film="'+f.id+'"><img class="movie-poster" loading="lazy" decoding="async" src="'+esc(f.primary_image_url)+'" alt="پوستر '+esc(f.title_fa)+'"></a>':'<div class="movie-poster movie-poster-placeholder" aria-label="تصویر فیلم موجود نیست"><i data-lucide="clapperboard" aria-hidden="true"></i><span>تصویر موجود نیست</span></div>')+'<h3><a href="'+esc(filmUrl(f.id))+'" data-open-film="'+f.id+'">'+esc(f.title_fa)+'</a></h3><div class="original">'+esc(f.title_original)+' · '+yearBadge(f.release_year)+'</div><div class="meta"><span class="rating">★ '+Number(f.imdb_rating).toFixed(1)+'/10</span> · '+esc(f.genres?.[0]||'بدون ژانر')+'</div><div class="card-foot"><span class="subline">'+esc((f.actors||[]).slice(0,2).join('، '))+'</span>'+(f.dubbed_fa==='yes'?'<span class="dub-icon" title="دوبله فارسی دارد" aria-label="دوبله فارسی دارد">✓</span>':f.dubbed_fa==='no'?'<span class="dub-icon no" title="دوبله فارسی ندارد" aria-label="دوبله فارسی ندارد">×</span>':'<span class="dub-icon unknown" title="وضعیت دوبله نامشخص" aria-label="وضعیت دوبله نامشخص">؟</span>')+'</div></article>'
+   return '<article class="panel movie-card">'+'<button class="card-bookmark '+(savedWatchlistIds.has(Number(f.id))?'is-saved':'')+'" type="button" data-card-bookmark="'+f.id+'" aria-label="'+(savedWatchlistIds.has(Number(f.id))?'حذف از فهرست «می‌خواهم ببینم»':'افزودن به فهرست «می‌خواهم ببینم»')+'" aria-pressed="'+savedWatchlistIds.has(Number(f.id))+'"><i data-lucide="bookmark" aria-hidden="true"></i></button>'+(f.primary_image_url?'<a class="movie-poster-link" href="'+esc(filmUrl(f.id))+'" data-open-film="'+f.id+'"><img class="movie-poster" loading="lazy" decoding="async" src="'+esc(f.primary_image_url)+'" alt="پوستر '+esc(f.title_fa)+'"></a>':'<div class="movie-poster movie-poster-placeholder" aria-label="تصویر فیلم موجود نیست"><i data-lucide="clapperboard" aria-hidden="true"></i><span>تصویر موجود نیست</span></div>')+'<h3><a href="'+esc(filmUrl(f.id))+'" data-open-film="'+f.id+'">'+esc(f.title_fa)+'</a></h3><div class="original">'+esc(f.title_original)+' · '+yearBadge(f.release_year)+'</div><div class="meta"><span class="rating">★ '+Number(f.imdb_rating).toFixed(1)+'/10</span> · '+esc(f.genres?.[0]||'بدون ژانر')+'</div><div class="card-foot"><span class="subline">'+esc((f.actors||[]).slice(0,2).join('، '))+'</span>'+(f.dubbed_fa==='yes'?'<span class="dub-icon" title="دوبله فارسی دارد" aria-label="دوبله فارسی دارد">✓</span>':f.dubbed_fa==='no'?'<span class="dub-icon no" title="دوبله فارسی ندارد" aria-label="دوبله فارسی ندارد">×</span>':'<span class="dub-icon unknown" title="وضعیت دوبله نامشخص" aria-label="وضعیت دوبله نامشخص">؟</span>')+'</div></article>'
   }).join('')||'<div class="panel empty"><b>فیلمی برای نمایش وجود ندارد</b>با تغییر جستجو یا فیلترها دوباره تلاش کنید.</div>';
  }
 }
@@ -186,6 +187,8 @@ async function loadMyWatchlist(filter=watchlistFilter){
  try{
   const response=await fetch('/api/watchlist');const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'دریافت فهرست شخصی ناموفق بود');
+  savedWatchlistIds.clear();(data.items||[]).forEach(item=>savedWatchlistIds.add(Number(item.id)));
+  document.querySelectorAll('[data-card-bookmark]').forEach(button=>paintCardBookmark(button,savedWatchlistIds.has(Number(button.dataset.cardBookmark))));
   const items=(data.items||[]).filter(item=>filter==='all'||item.watchlist_status===filter);
   host.innerHTML=items.map(item=>'<article class="panel movie-card">'+(item.primary_image_url?'<a href="'+esc(filmUrl(item.id))+'" data-open-film="'+item.id+'"><img class="movie-poster" loading="lazy" src="'+esc(item.primary_image_url)+'" alt="'+esc(item.title_fa)+'"></a>':'')+'<h3><a href="'+esc(filmUrl(item.id))+'" data-open-film="'+item.id+'">'+esc(item.title_fa)+'</a></h3><div class="original">'+esc(item.title_original)+' · '+yearBadge(item.release_year)+'</div><div class="meta"><span class="rating">★ '+Number(item.imdb_rating).toFixed(1)+'/10</span> · '+esc((item.genres||[]).slice(0,2).join('، ')||'بدون ژانر')+'</div><div class="watchlist-card-status"><span>وضعیت فیلم</span><div class="watch-status-picker" role="group" aria-label="تغییر وضعیت فیلم">'+[['planned','bookmark','می‌خواهم ببینم'],['watched','check-circle','تماشا کرده‌ام'],['never','eye-off','دیگر پیشنهاد نده']].map(([value,icon,label])=>'<button type="button" class="watch-status-option '+(item.watchlist_status===value?'is-active':'')+'" data-watchlist-status="'+item.id+'" data-status="'+value+'" aria-pressed="'+(item.watchlist_status===value)+'"><i data-lucide="'+icon+'"></i><span>'+label+'</span></button>').join('')+'</div></div><button class="btn light" type="button" data-watchlist-remove="'+item.id+'">حذف از فهرست</button></article>').join('')||'<div class="panel empty">در این بخش هنوز فیلمی ذخیره نشده است.</div>';
   status.textContent=fa(items.length)+' فیلم در این فهرست نمایش داده می‌شود.';
@@ -371,7 +374,19 @@ async function loadFilmDetail(id){
  }catch(e){$('#film-detail-content').innerHTML='<div class="panel empty"><b>نمایش فیلم ممکن نیست</b>'+esc(e.message)+'</div>'}
 }
 function changePublicPage(page,push=true){publicPage=Math.max(1,Math.min(publicTotalPages,Number(page)||1));writePublicUrl(push);loadPublic()}
-$('#public-films').addEventListener('click',e=>{const a=e.target.closest('[data-open-film]');if(!a)return;e.preventDefault();writePublicUrl(true,a.dataset.openFilm);loadPublic()});
+function paintCardBookmark(button,saved){button.classList.toggle('is-saved',saved);button.setAttribute('aria-pressed',String(saved));button.setAttribute('aria-label',saved?'حذف از فهرست «می‌خواهم ببینم»':'افزودن به فهرست «می‌خواهم ببینم»');button.title=saved?'حذف از فهرست «می‌خواهم ببینم»':'افزودن به فهرست «می‌خواهم ببینم»'}
+async function toggleCardBookmark(button){
+ if(!me?.authenticated){login.showModal();return}
+ const id=Number(button.dataset.cardBookmark),saved=savedWatchlistIds.has(id);button.disabled=true;
+ try{
+  const response=await fetch('/api/watchlist/'+encodeURIComponent(id),saved?{method:'DELETE'}:{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({status:'planned'})});
+  const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'ذخیره در فهرست «می‌خواهم ببینم» ناموفق بود');
+  if(saved)savedWatchlistIds.delete(id);else savedWatchlistIds.add(id);paintCardBookmark(button,!saved);
+  const status=$('#my-watchlist-status');if(status)status.textContent=saved?'فیلم از فهرست «می‌خواهم ببینم» حذف شد.':'فیلم به فهرست «می‌خواهم ببینم» اضافه شد.';
+  if(!$('#watchlist-view').classList.contains('hidden'))await loadMyWatchlist();
+ }catch(error){alert(error.message)}finally{button.disabled=false}
+}
+$('#public-films').addEventListener('click',e=>{const bookmark=e.target.closest('[data-card-bookmark]');if(bookmark){e.preventDefault();e.stopPropagation();toggleCardBookmark(bookmark);return}const a=e.target.closest('[data-open-film]');if(!a)return;e.preventDefault();writePublicUrl(true,a.dataset.openFilm);loadPublic()});
 $('#detail-back').onclick=()=>{const p=currentPublicParams();const next=location.pathname+(p.toString()?'?'+p.toString():'');history.pushState({},'',next);loadPublic()};
 $('#share-list').onclick=()=>{writePublicUrl(false);shareCurrentUrl()};
 $('#public-prev').onclick=()=>changePublicPage(publicPage-1);
