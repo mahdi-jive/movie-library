@@ -12,7 +12,8 @@ const entityTables = {
   actors: { table: "actors", relation: "film_actors", key: "actor_id" },
   directors: { table: "directors", relation: "films", key: "director_id" },
   awards: { table: "awards", relation: "award_categories", key: "award_id" },
-  award_categories: { table: "award_categories", relation: "film_awards", key: "award_category_id" }
+  award_categories: { table: "award_categories", relation: "film_awards", key: "award_category_id" },
+  countries: { table: "countries", relation: "films", key: "country_id" }
 };
 
 const asIds = value => Array.isArray(value)
@@ -400,12 +401,54 @@ async function adminTools(request, env, url, user) {
       : type === "actors" ? "SELECT e.id,e.name,COUNT(r.film_id) AS usage_count FROM actors e LEFT JOIN film_actors r ON r.actor_id=e.id GROUP BY e.id ORDER BY e.name"
       : type === "directors" ? "SELECT e.id,e.name,COUNT(f.id) AS usage_count FROM directors e LEFT JOIN films f ON f.director_id=e.id GROUP BY e.id ORDER BY e.name"
       : type === "awards" ? "SELECT e.id,e.name,COUNT(r.award_id) AS usage_count FROM awards e LEFT JOIN award_categories r ON r.award_id=e.id GROUP BY e.id ORDER BY e.name"
+      : type === "countries" ? "SELECT e.id,e.name,COUNT(f.id) AS usage_count FROM countries e LEFT JOIN films f ON f.country_id=e.id GROUP BY e.id ORDER BY e.name"
       : "SELECT e.id,e.name,a.name AS award_name,COUNT(r.film_id) AS usage_count FROM award_categories e JOIN awards a ON a.id=e.award_id LEFT JOIN film_awards r ON r.award_category_id=e.id GROUP BY e.id ORDER BY a.name,e.name";
     const { results = [] } = await env.DB.prepare(query).all();
+    if (type === "actors" || type === "directors") for (const item of results) { const a=await env.DB.prepare("SELECT alias FROM entity_aliases WHERE entity_type=? AND entity_id=? ORDER BY alias").bind(type,item.id).all(); item.aliases=a.results.map(x=>x.alias); }
+    if (type === "countries") for (const item of results) { const a=await env.DB.prepare("SELECT alias FROM country_aliases WHERE country_id=? ORDER BY alias").bind(item.id).all(); item.aliases=a.results.map(x=>x.alias); }
     return json(results);
   }
 
-  const entityPath = path.match(/^\/api\/admin\/entities\/(genres|actors|directors|awards|award_categories)\/(\d+)$/);
+  const mergePath = path.match(/^\/api\/admin\/entities\/(actors|directors|countries)\/(\d+)\/merge$/);
+  if (mergePath && request.method === "POST") {
+    if (!has("films.update")) return json({ error: "مجوز مدیریت اطلاعات پایه را ندارید." }, 403);
+    const [, type, rawId] = mergePath, sourceId = Number(rawId);
+    const body = await request.json().catch(() => null), targetId = Number(body?.targetId);
+    if (!Number.isSafeInteger(targetId) || targetId <= 0 || targetId === sourceId) return json({ error: "شناسه مقصد معتبر نیست." }, 400);
+    const table = type === "countries" ? "countries" : type;
+    const [source,target] = await Promise.all([
+      env.DB.prepare("SELECT id,name FROM " + table + " WHERE id=?").bind(sourceId).first(),
+      env.DB.prepare("SELECT id,name FROM " + table + " WHERE id=?").bind(targetId).first()
+    ]);
+    if (!source || !target) return json({ error: "رکورد مبدأ یا مقصد پیدا نشد." }, 404);
+    try {
+      if (type === "actors") await env.DB.batch([
+        env.DB.prepare("INSERT OR IGNORE INTO film_actors(film_id,actor_id,position) SELECT film_id,?,position FROM film_actors WHERE actor_id=?").bind(targetId,sourceId),
+        env.DB.prepare("DELETE FROM film_actors WHERE actor_id=?").bind(sourceId),
+        env.DB.prepare("INSERT OR IGNORE INTO entity_aliases(entity_type,entity_id,alias) VALUES('actors',?,?)").bind(targetId,source.name),
+        env.DB.prepare("INSERT OR IGNORE INTO entity_aliases(entity_type,entity_id,alias) SELECT entity_type,?,alias FROM entity_aliases WHERE entity_type='actors' AND entity_id=?").bind(targetId,sourceId),
+        env.DB.prepare("DELETE FROM entity_aliases WHERE entity_type='actors' AND entity_id=?").bind(sourceId),
+        env.DB.prepare("DELETE FROM actors WHERE id=?").bind(sourceId)
+      ]);
+      else if (type === "directors") await env.DB.batch([
+        env.DB.prepare("UPDATE films SET director_id=? WHERE director_id=?").bind(targetId,sourceId),
+        env.DB.prepare("INSERT OR IGNORE INTO entity_aliases(entity_type,entity_id,alias) VALUES('directors',?,?)").bind(targetId,source.name),
+        env.DB.prepare("INSERT OR IGNORE INTO entity_aliases(entity_type,entity_id,alias) SELECT entity_type,?,alias FROM entity_aliases WHERE entity_type='directors' AND entity_id=?").bind(targetId,sourceId),
+        env.DB.prepare("DELETE FROM entity_aliases WHERE entity_type='directors' AND entity_id=?").bind(sourceId),
+        env.DB.prepare("DELETE FROM directors WHERE id=?").bind(sourceId)
+      ]);
+      else await env.DB.batch([
+        env.DB.prepare("UPDATE films SET country_id=?,country=? WHERE country_id=?").bind(targetId,target.name,sourceId),
+        env.DB.prepare("INSERT OR IGNORE INTO country_aliases(country_id,alias) VALUES(?,?)").bind(targetId,source.name),
+        env.DB.prepare("INSERT OR IGNORE INTO country_aliases(country_id,alias) SELECT ?,alias FROM country_aliases WHERE country_id=?").bind(targetId,sourceId),
+        env.DB.prepare("DELETE FROM countries WHERE id=?").bind(sourceId)
+      ]);
+      await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("base_entity_merged:"+type+":"+sourceId+"->"+targetId+":by:"+user.id).run();
+      return json({ ok:true, sourceId, targetId, canonicalName:target.name });
+    } catch { return json({ error:"ادغام انجام نشد؛ نام مستعار تکراری یا وابستگی ناسازگار وجود دارد." },409); }
+  }
+
+  const entityPath = path.match(/^\/api\/admin\/entities\/(genres|actors|directors|awards|award_categories|countries)\/(\d+)$/);
   if (entityPath && ["PATCH","DELETE"].includes(request.method)) {
     if (!has("films.update")) return json({ error: "مجوز مدیریت اطلاعات پایه را ندارید." }, 403);
     const [, type, rawId] = entityPath, config = entityTables[type], id = Number(rawId);
@@ -414,13 +457,27 @@ async function adminTools(request, env, url, user) {
     if (request.method === "PATCH") {
       const body = await request.json().catch(() => null), name = String(body?.name || "").trim();
       if (!validText(name, type === "actors" ? 120 : 160, true)) return json({ error: "نام معتبر نیست." }, 400);
+      if ((type === "actors" || type === "directors" || type === "countries") && body?.aliases !== undefined && (!Array.isArray(body.aliases) || body.aliases.some(x => !validText(x,160,true)))) return json({ error: "فهرست نام‌های جایگزین معتبر نیست." }, 400);
       try {
         await env.DB.prepare("UPDATE " + config.table + " SET name=? WHERE id=?").bind(name, id).run();
+        if (type === "countries") await env.DB.prepare("UPDATE films SET country=? WHERE country_id=?").bind(name,id).run();
+        if (type === "actors" || type === "directors") {
+          if (body.aliases !== undefined) {
+            await env.DB.prepare("DELETE FROM entity_aliases WHERE entity_type=? AND entity_id=?").bind(type,id).run();
+            for (const alias of [...new Set(body.aliases.map(x => String(x).trim()).filter(x => x && x.toLocaleLowerCase() !== name.toLocaleLowerCase()))])
+              await env.DB.prepare("INSERT INTO entity_aliases(entity_type,entity_id,alias) VALUES(?,?,?)").bind(type,id,alias).run();
+          }
+        } else if (type === "countries" && body.aliases !== undefined) {
+          await env.DB.prepare("DELETE FROM country_aliases WHERE country_id=?").bind(id).run();
+          for (const alias of [...new Set(body.aliases.map(x => String(x).trim()).filter(x => x && x.toLocaleLowerCase() !== name.toLocaleLowerCase()))])
+            await env.DB.prepare("INSERT INTO country_aliases(country_id,alias) VALUES(?,?)").bind(id,alias).run();
+        }
         return json({ ok: true });
       } catch { return json({ error: "نام تکراری است یا تغییر انجام نشد." }, 409); }
     }
     const usage = await env.DB.prepare("SELECT COUNT(*) AS n FROM " + config.relation + " WHERE " + config.key + "=?").bind(id).first();
     if (Number(usage?.n || 0) > 0) return json({ error: "این مورد در اطلاعات فیلم‌ها استفاده شده است؛ ابتدا وابستگی‌ها را اصلاح کنید.", usage: Number(usage.n) }, 409);
+    if (type === "actors" || type === "directors") await env.DB.prepare("DELETE FROM entity_aliases WHERE entity_type=? AND entity_id=?").bind(type,id).run();
     await env.DB.prepare("DELETE FROM " + config.table + " WHERE id=?").bind(id).run();
     return json({ ok: true });
   }

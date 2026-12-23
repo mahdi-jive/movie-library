@@ -200,3 +200,71 @@ CREATE TABLE IF NOT EXISTS user_collection_films (
 );
 CREATE INDEX IF NOT EXISTS ix_user_collection_films_order
 ON user_collection_films(collection_id,sort_order,added_at);
+
+
+-- Canonical reference data introduced by migration 0023.
+CREATE TABLE entity_aliases (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  entity_type TEXT NOT NULL CHECK(entity_type IN ('actors','directors')),
+  entity_id INTEGER NOT NULL,
+  alias TEXT NOT NULL CHECK(length(trim(alias)) BETWEEN 1 AND 160),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(entity_type,entity_id,alias)
+);
+CREATE UNIQUE INDEX ux_entity_alias_lookup ON entity_aliases(entity_type,lower(trim(alias)));
+CREATE INDEX ix_entity_alias_entity ON entity_aliases(entity_type,entity_id);
+
+CREATE TABLE countries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE
+);
+CREATE UNIQUE INDEX ux_countries_name_normalized ON countries(lower(trim(name)));
+CREATE TABLE country_aliases (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  country_id INTEGER NOT NULL REFERENCES countries(id) ON DELETE CASCADE,
+  alias TEXT NOT NULL UNIQUE
+);
+CREATE UNIQUE INDEX ux_country_alias_lookup ON country_aliases(lower(trim(alias)));
+ALTER TABLE films ADD COLUMN country_id INTEGER REFERENCES countries(id);
+CREATE INDEX ix_films_country_id ON films(country_id);
+
+CREATE TRIGGER sync_film_country_insert
+AFTER INSERT ON films
+WHEN NEW.country IS NOT NULL AND trim(NEW.country)<>''
+BEGIN
+  INSERT OR IGNORE INTO countries(name)
+  VALUES(COALESCE((SELECT c.name FROM country_aliases a JOIN countries c ON c.id=a.country_id
+    WHERE lower(trim(a.alias))=lower(trim(NEW.country)) LIMIT 1),trim(NEW.country)));
+  UPDATE films SET country_id=(SELECT id FROM countries WHERE lower(trim(name))=lower(trim(
+    COALESCE((SELECT c.name FROM country_aliases a JOIN countries c ON c.id=a.country_id
+      WHERE lower(trim(a.alias))=lower(trim(NEW.country)) LIMIT 1),trim(NEW.country)))) LIMIT 1),
+    country=COALESCE((SELECT c.name FROM country_aliases a JOIN countries c ON c.id=a.country_id
+      WHERE lower(trim(a.alias))=lower(trim(NEW.country)) LIMIT 1),trim(NEW.country))
+  WHERE id=NEW.id;
+END;
+
+CREATE TRIGGER sync_film_country_update
+AFTER UPDATE OF country ON films
+WHEN NEW.country_id IS NOT (
+  SELECT id FROM countries WHERE lower(trim(name))=lower(trim(
+    COALESCE((SELECT c.name FROM country_aliases a JOIN countries c ON c.id=a.country_id
+      WHERE lower(trim(a.alias))=lower(trim(NEW.country)) LIMIT 1),trim(NEW.country))
+  )) LIMIT 1
+) OR (NEW.country IS NOT NULL AND NEW.country <> COALESCE(
+  (SELECT c.name FROM country_aliases a JOIN countries c ON c.id=a.country_id
+   WHERE lower(trim(a.alias))=lower(trim(NEW.country)) LIMIT 1),trim(NEW.country)
+))
+BEGIN
+  INSERT OR IGNORE INTO countries(name)
+  SELECT trim(NEW.country)
+  WHERE NEW.country IS NOT NULL AND trim(NEW.country)<>''
+    AND NOT EXISTS(SELECT 1 FROM country_aliases WHERE lower(trim(alias))=lower(trim(NEW.country)));
+  UPDATE films SET country_id=CASE WHEN NEW.country IS NULL OR trim(NEW.country)=''
+    THEN NULL ELSE (SELECT id FROM countries WHERE lower(trim(name))=lower(trim(
+      COALESCE((SELECT c.name FROM country_aliases a JOIN countries c ON c.id=a.country_id
+        WHERE lower(trim(a.alias))=lower(trim(NEW.country)) LIMIT 1),trim(NEW.country)))) LIMIT 1) END,
+    country=CASE WHEN NEW.country IS NULL OR trim(NEW.country)='' THEN NULL
+      ELSE COALESCE((SELECT c.name FROM country_aliases a JOIN countries c ON c.id=a.country_id
+        WHERE lower(trim(a.alias))=lower(trim(NEW.country)) LIMIT 1),trim(NEW.country)) END
+  WHERE id=NEW.id;
+END;
