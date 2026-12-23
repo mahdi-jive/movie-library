@@ -1,3 +1,4 @@
+import { chooseRecommendation, readRecommendationHistory, recordRecommendation } from './recommendation-history.js';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let me=null,adminPage=1,editingId=null,tagValues={genres:[],actors:[]},pendingImages=[],pendingImageUrls=[],filmLinksCache=[],filmAwardsCache=[];
 const savedWatchlistIds=new Set();
@@ -89,9 +90,12 @@ function populatePublicFilters(filters,year='',genre=''){
  $('#public-year').value=year;$('#public-genre').value=genre;
 }
 let currentRecommendation=null;
-const recommendationStorageKey='movie-library:last-recommendation';
-function getLastRecommendationId(){try{return Math.max(0,Number(localStorage.getItem(recommendationStorageKey))||0)}catch{return 0}}
-function rememberRecommendation(filmId){try{localStorage.setItem(recommendationStorageKey,String(filmId))}catch{}}
+const recommendationStorageKey='movie-library:recommendation-history';
+function getRecommendationHistory(){return readRecommendationHistory(localStorage,recommendationStorageKey)}
+function rememberRecommendation(filmId){
+ try{localStorage.setItem(recommendationStorageKey,JSON.stringify(recordRecommendation(getRecommendationHistory(),filmId)))}
+ catch{}
+}
 function renderRecommendation(film){
  const host=$('#recommendation-result');
  if(!film){currentRecommendation=null;host.innerHTML='<div class="recommendation-empty">فعلاً پیشنهاد تازه‌ای باقی نمانده است. بعداً دوباره سر بزنید.</div>';return}
@@ -113,10 +117,7 @@ async function loadGuestRecommendation(){
   if(!response.ok)throw new Error(data.error||'دریافت پیشنهاد فیلم ناموفق بود.');
   const films=data.items||[];
   if(!films.length){renderRecommendation(null);return}
-  const previousId=getLastRecommendationId();
-  const alternatives=previousId?films.filter(f=>Number(f.id)!==previousId):films;
-  const pool=alternatives.length?alternatives:films;
-  renderRecommendation(pool[Math.floor(Math.random()*pool.length)]);
+  renderRecommendation(chooseRecommendation(films,getRecommendationHistory()));
  }catch(error){host.textContent=error.message}
 }
 async function loadRecommendation(){
@@ -129,7 +130,7 @@ async function loadRecommendation(){
  }
  refresh.disabled=false;
  host.textContent='در حال انتخاب فیلم...';
- try{const excludeId=getLastRecommendationId();const url='/api/recommendations/next'+(excludeId?'?exclude='+encodeURIComponent(excludeId):'');const r=await fetch(url,{cache:'no-store'}),d=await r.json();if(!r.ok)throw new Error(d.error||'دریافت پیشنهاد ناموفق بود.');if(!d.film&&excludeId){const fallback=await fetch('/api/recommendations/next',{cache:'no-store'}),fallbackData=await fallback.json();if(!fallback.ok)throw new Error(fallbackData.error||'دریافت پیشنهاد ناموفق بود.');renderRecommendation(fallbackData.film)}else renderRecommendation(d.film)}catch(e){host.textContent=e.message}
+ try{const r=await fetch('/api/recommendations/next',{cache:'no-store'}),d=await r.json();if(!r.ok)throw new Error(d.error||'دریافت پیشنهاد ناموفق بود.');renderRecommendation(d.film)}catch(e){host.textContent=e.message}
 }
 async function saveRecommendationState(filmId,state){
  if(!me?.authenticated){login.showModal();return}
