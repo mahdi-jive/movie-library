@@ -610,7 +610,7 @@ async function loadContentAutomation(){
   summary.innerHTML='<div class="quality-grid"><div><b>'+fa(d.total)+'</b><small>کل فیلم‌ها</small></div><div><b>'+fa(d.reviewed)+'</b><small>بررسی‌شده و بدون نقص</small></div><div><b>'+fa(d.needs_attention)+'</b><small>نیازمند تکمیل یا تصمیم</small></div><div><b>'+fa(d.pending)+'</b><small>در صف بررسی محتوا</small></div></div><p class="section-help">تصاویر: '+fa(d.total-(d.images?.missing_images||0))+' فیلم دارای تصویر · '+fa(d.images?.pending||0)+' در صف دریافت · '+fa(d.images?.failed||0)+' ناموفق · '+fa(d.images?.not_found||0)+' بدون تطبیق TMDB · '+fa(d.images?.not_queued||0)+' خارج از صف</p>'+(d.images?.recent_errors?.length?'<p class="section-help">آخرین خطای دریافت تصویر ('+esc(d.images.recent_errors[0].title)+'): '+esc(d.images.recent_errors[0].message)+'</p>':'');
   const labels={title_fa:'عنوان فارسی',title_original:'عنوان اصلی',director:'کارگردان',country:'کشور',synopsis:'خلاصه داستان',genres:'ژانر',actors:'بازیگران',images:'تصویر',tmdb_id:'شناسه TMDB',dubbed_fa:'وضعیت دوبله'};
   items.innerHTML='<h4>مواردی که نیاز به رسیدگی دارند</h4>'+(d.items.length?d.items.map(x=>'<div class="tool-row"><strong>'+esc(x.title_fa||x.title_original)+'</strong> · '+yearBadge(x.release_year)+'<div class="section-help">'+x.issues.map(k=>esc(labels[k]||k)).join('، ')+'</div></div>').join(''):'<p class="section-help">موردی برای رسیدگی باقی نمانده است.</p>');
-  status.textContent='بررسی افزایشی فعال است؛ تغییر محتوای فیلم یا تغییر نسخه قواعد بررسی، آن را دوباره وارد صف می‌کند.';
+  status.textContent='این فرایند خودکار اجرا نمی‌شود و فقط با دکمه اجرای دستی شروع می‌شود؛ تغییرات جدید در صف بررسی قرار می‌گیرند.';
  }catch(e){status.textContent=e.message}
 }
 async function runContentAutomation(){
