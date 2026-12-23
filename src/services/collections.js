@@ -1,7 +1,7 @@
 import { json } from "../lib/http.js";
-import { randomToken } from "./auth.js";
 
 const fail=(message,status=400)=>json({error:message},status);
+const makeSlug=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,"0")).join("");
 
 async function collectionDetails(db,collection){
   const rows=await db.prepare(`
@@ -45,7 +45,7 @@ export async function collectionRoutes(request,env,url,user){
     const body=await request.json().catch(()=>null);
     const title=String(body?.title||"").trim(),description=String(body?.description||"").trim();
     if(title.length<1||title.length>100||description.length>1000||![true,false,0,1,"0","1"].includes(body?.is_public??false))return fail("عنوان، توضیح یا وضعیت انتشار معتبر نیست.");
-    const slug=randomToken().slice(0,16);
+    const slug=makeSlug();
     const result=await db.prepare("INSERT INTO user_collections(user_id,title,description,is_public,slug) VALUES(?,?,?,?,?)").bind(user.id,title,description||null,body?.is_public===true||body?.is_public===1||body?.is_public==="1"?1:0,slug).run();
     const item=await db.prepare("SELECT * FROM user_collections WHERE id=? AND user_id=?").bind(result.meta.last_row_id,user.id).first();
     return json({collection:item},201);
@@ -57,8 +57,8 @@ export async function collectionRoutes(request,env,url,user){
     if(!collection)return fail("مجموعه عمومی پیدا نشد.",404);
     return json({collection:await collectionDetails(db,collection)});
   }
-  if(!match)return null;
-  const key=match[1],action=match[2]||"";
+  if(!match && !filmPath)return null;
+  const key=match?match[1]:filmPath[1],action=match?(match[2]||""):"";
   const collection=await db.prepare("SELECT * FROM user_collections WHERE "+(/^\d+$/.test(key)?"id=?":"slug=?")).bind(/^\d+$/.test(key)?Number(key):key).first();
   if(!collection)return fail("مجموعه پیدا نشد.",404);
   if(!user || collection.user_id!==user.id){
