@@ -685,3 +685,13 @@ html { scroll-behavior: smooth; }
  .top-nav-action{width:36px;height:36px;min-width:36px}
  .user-state{max-width:100%;width:100%;order:2}
 }
+
+
+/* Compact bookmark action on public movie cards */
+.movie-card{position:relative}
+.card-bookmark{position:absolute;z-index:2;top:24px;right:24px;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;border:1px solid rgb(255 255 255 / 75%);border-radius:11px;color:#34415b;background:rgb(255 255 255 / 94%);box-shadow:0 2px 9px rgb(15 23 42 / 20%);cursor:pointer;transition:background .16s ease,color .16s ease,transform .12s ease}
+.card-bookmark:hover{transform:translateY(-1px);background:#fff}
+.card-bookmark.is-saved{color:#fff;background:#4f5fd5;border-color:#4f5fd5}
+.card-bookmark svg{width:19px;height:19px}
+.card-bookmark:disabled{opacity:.6;cursor:wait}
+@media(max-width:600px){.card-bookmark{top:22px;right:22px;width:36px;height:36px}}
