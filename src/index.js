@@ -3,8 +3,6 @@ import { githubAuth, emailPasswordAuth, emailPasswordRegister, authenticatedUser
 import { json } from "./lib/http.js";
 import { OPENAPI } from "./openapi.js";
 import { mcpHandler, integrationTokensHandler } from "./routes/mcp.js";
-import { runFilmImageBackfill } from "./services/image-backfill.js";
-import { runContentReview } from "./services/content-review.js";
 
 async function serveAssets(request, env, url) {
   const isSharedCollectionPage = request.method === "GET" && /^\/collections\/[A-Za-z0-9_-]{12,32}\/?$/.test(url.pathname);
@@ -44,22 +42,6 @@ async function serveAssets(request, env, url) {
 }
 
 export default {
-  async scheduled(controller, env, ctx) {
-    ctx.waitUntil((async () => {
-      try {
-        const imageResult = await runFilmImageBackfill(env);
-        console.log(JSON.stringify({ event: "film_image_backfill", ...imageResult }));
-      } catch (error) {
-        console.error(JSON.stringify({ event: "film_image_backfill_error", message: String(error?.message || error) }));
-      }
-      try {
-        const reviewResult = await runContentReview(env, 25);
-        console.log(JSON.stringify({ event: "content_review", ...reviewResult }));
-      } catch (error) {
-        console.error(JSON.stringify({ event: "content_review_error", message: String(error?.message || error) }));
-      }
-    })());
-  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/admin/api-token" && request.method === "GET") {
@@ -109,8 +91,34 @@ export default {
       return response;
     }
     if (url.pathname.startsWith("/api/")) {
-      try { return await api(request, env, url); }
-      catch (error) {
+      try {
+        const cacheablePublicList = request.method === "GET" &&
+          url.pathname === "/api/v1/films" &&
+          url.searchParams.get("admin") !== "1" &&
+          !request.headers.has("Authorization") &&
+          !request.headers.has("Cookie");
+        if (cacheablePublicList) {
+          const cache = caches.default;
+          const cacheKey = new Request(url.href, { method: "GET" });
+          let cached = null;
+          try { cached = await cache.match(cacheKey); } catch {}
+          if (cached) return cached;
+          const response = await api(request, env, url);
+          if (response.ok) {
+            const headers = new Headers(response.headers);
+            headers.set("cache-control", "public, max-age=0, s-maxage=90");
+            const cacheable = new Response(response.body, {
+              status: response.status,
+              statusText: response.statusText,
+              headers
+            });
+            try { await cache.put(cacheKey, cacheable.clone()); } catch {}
+            return cacheable;
+          }
+          return response;
+        }
+        return await api(request, env, url);
+      } catch (error) {
         try { await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("error:" + url.pathname + ":" + String(error?.message || "Unhandled API error").slice(0,160)).run(); } catch {}
         return json({ error: "خطای داخلی سرور رخ داد. جزئیات در گزارش خطا ثبت شد." }, 500);
       }

@@ -183,14 +183,18 @@ async function adminTools(request, env, url, user) {
 
   if (path === "/api/admin/content-automation/run" && request.method === "POST") {
     if (!has("films.update")) return json({ error: "مجوز اجرای فرایندهای محتوا را ندارید." }, 403);
-    const [images, review] = await Promise.all([
-      runFilmImageBackfill(env),
-      runContentReview(env, 25)
-    ]);
+    const body = await request.json().catch(() => ({}));
+    const requestedBatch = Number(body?.batchSize) || 5;
+    const batchSize = Math.max(1, Math.min(10, Math.floor(requestedBatch)));
+
+    // Run maintenance sequentially to avoid simultaneous D1 load and external API bursts.
+    const images = await runFilmImageBackfill(env, batchSize);
+    const review = await runContentReview(env, batchSize);
+
     await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)")
-      .bind("content_automation_manual_run:by:" + user.id).run();
+      .bind("content_automation_manual_run:" + batchSize + ":by:" + user.id).run();
     const [status, imageStatus] = await Promise.all([getContentReviewStatus(env), getFilmImageBackfillStatus(env)]);
-    return json({ ok: true, images, review, status, imageStatus });
+    return json({ ok: true, batch_size: batchSize, images, review, status, imageStatus });
   }
 
   if (path.startsWith("/api/admin/tmdb/")) {

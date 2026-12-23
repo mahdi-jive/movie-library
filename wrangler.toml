@@ -12,5 +12,3 @@ directory = "./public"
 binding = "ASSETS"
 run_worker_first = ["/collections/*", "/api/*", "/auth/*", "/media/*", "/openapi.json", "/admin/*"]
 
-[triggers]
-crons = ["0 */6 * * *"]

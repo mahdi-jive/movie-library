@@ -1,7 +1,8 @@
 import { tmdbRequest } from "./tmdb.js";
 
-const BATCH_SIZE = 8;
-const MAX_CONCURRENCY = 3;
+const DEFAULT_BATCH_SIZE = 5;
+const MAX_BATCH_SIZE = 10;
+const MAX_CONCURRENCY = 2;
 const MAX_IMAGE_BYTES = 1_800_000;
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
@@ -128,11 +129,12 @@ async function processFilm(env, film) {
   }
 }
 
-export async function runFilmImageBackfill(env) {
+export async function runFilmImageBackfill(env, requestedLimit = DEFAULT_BATCH_SIZE) {
   if (!env?.DB) return { processed: 0, reason: "database_unavailable" };
+  const limit = Math.max(1, Math.min(MAX_BATCH_SIZE, Number(requestedLimit) || DEFAULT_BATCH_SIZE));
   const { results = [] } = await env.DB.prepare(
     "SELECT f.id,f.title_original,f.release_year,q.attempts FROM film_image_backfill q JOIN films f ON f.id=q.film_id WHERE q.status='pending' AND (q.last_error IS NULL OR q.updated_at<datetime('now','-5 minutes')) ORDER BY f.release_year DESC,f.id DESC LIMIT ?"
-  ).bind(BATCH_SIZE).all();
+  ).bind(limit).all();
   if (!results.length) return { processed: 0, remaining: 0 };
 
   const outcomes = await mapWithConcurrency(results, MAX_CONCURRENCY, film => processFilm(env, film));
