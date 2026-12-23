@@ -102,59 +102,61 @@ INSERT INTO countries(name) VALUES
  ('Indonesia'),('Malaysia'),('Singapore'),('Egypt'),('Israel'),('Palestine'),
  ('United Arab Emirates'),('Saudi Arabia'),('Pakistan'),('Afghanistan'),('India');
 
+WITH country_alias_map(canonical, alias) AS (
+  VALUES
+    ('United States','آمریکا'),
+    ('United States','ایالات متحده'),
+    ('United States','ایالات متحده آمریکا'),
+    ('United Kingdom','انگلستان'),
+    ('United Kingdom','بریتانیا'),
+    ('United Kingdom','پادشاهی متحد'),
+    ('Iran','ایران'),
+    ('France','فرانسه'),
+    ('Germany','آلمان'),
+    ('Italy','ایتالیا'),
+    ('Japan','ژاپن'),
+    ('Canada','کانادا'),
+    ('Australia','استرالیا'),
+    ('Spain','اسپانیا'),
+    ('China','چین'),
+    ('South Korea','کره جنوبی'),
+    ('Russia','روسیه'),
+    ('Mexico','مکزیک'),
+    ('New Zealand','نیوزیلند'),
+    ('Sweden','سوئد'),
+    ('Denmark','دانمارک'),
+    ('Norway','نروژ'),
+    ('Belgium','بلژیک'),
+    ('Netherlands','هلند'),
+    ('Brazil','برزیل'),
+    ('Argentina','آرژانتین'),
+    ('South Africa','آفریقای جنوبی'),
+    ('Ireland','ایرلند'),
+    ('Austria','اتریش'),
+    ('Switzerland','سوئیس'),
+    ('Poland','لهستان'),
+    ('Turkey','ترکیه'),
+    ('Hong Kong','هنگ کنگ'),
+    ('Taiwan','تایوان'),
+    ('Thailand','تایلند'),
+    ('Indonesia','اندونزی'),
+    ('Malaysia','مالزی'),
+    ('Singapore','سنگاپور'),
+    ('Egypt','مصر'),
+    ('Israel','اسرائیل'),
+    ('Palestine','فلسطین'),
+    ('United Arab Emirates','امارات'),
+    ('United Arab Emirates','امارات متحده عربی'),
+    ('Saudi Arabia','عربستان'),
+    ('Saudi Arabia','عربستان سعودی'),
+    ('Pakistan','پاکستان'),
+    ('Afghanistan','افغانستان'),
+    ('India','هند')
+)
 INSERT INTO country_aliases(country_id,alias)
 SELECT c.id, x.alias
 FROM countries c
-JOIN (
-  SELECT 'United States' canonical,'آمریکا' alias UNION ALL
-  SELECT 'United States','ایالات متحده' UNION ALL
-  SELECT 'United States','ایالات متحده آمریکا' UNION ALL
-  SELECT 'United Kingdom','انگلستان' UNION ALL
-  SELECT 'United Kingdom','بریتانیا' UNION ALL
-  SELECT 'United Kingdom','پادشاهی متحد' UNION ALL
-  SELECT 'Iran','ایران' UNION ALL
-  SELECT 'France','فرانسه' UNION ALL
-  SELECT 'Germany','آلمان' UNION ALL
-  SELECT 'Italy','ایتالیا' UNION ALL
-  SELECT 'Japan','ژاپن' UNION ALL
-  SELECT 'Canada','کانادا' UNION ALL
-  SELECT 'Australia','استرالیا' UNION ALL
-  SELECT 'Spain','اسپانیا' UNION ALL
-  SELECT 'China','چین' UNION ALL
-  SELECT 'South Korea','کره جنوبی' UNION ALL
-  SELECT 'Russia','روسیه' UNION ALL
-  SELECT 'Mexico','مکزیک' UNION ALL
-  SELECT 'New Zealand','نیوزیلند' UNION ALL
-  SELECT 'Sweden','سوئد' UNION ALL
-  SELECT 'Denmark','دانمارک' UNION ALL
-  SELECT 'Norway','نروژ' UNION ALL
-  SELECT 'Belgium','بلژیک' UNION ALL
-  SELECT 'Netherlands','هلند' UNION ALL
-  SELECT 'Brazil','برزیل' UNION ALL
-  SELECT 'Argentina','آرژانتین' UNION ALL
-  SELECT 'South Africa','آفریقای جنوبی' UNION ALL
-  SELECT 'Ireland','ایرلند' UNION ALL
-  SELECT 'Austria','اتریش' UNION ALL
-  SELECT 'Switzerland','سوئیس' UNION ALL
-  SELECT 'Poland','لهستان' UNION ALL
-  SELECT 'Turkey','ترکیه' UNION ALL
-  SELECT 'Hong Kong','هنگ کنگ' UNION ALL
-  SELECT 'Taiwan','تایوان' UNION ALL
-  SELECT 'Thailand','تایلند' UNION ALL
-  SELECT 'Indonesia','اندونزی' UNION ALL
-  SELECT 'Malaysia','مالزی' UNION ALL
-  SELECT 'Singapore','سنگاپور' UNION ALL
-  SELECT 'Egypt','مصر' UNION ALL
-  SELECT 'Israel','اسرائیل' UNION ALL
-  SELECT 'Palestine','فلسطین' UNION ALL
-  SELECT 'United Arab Emirates','امارات' UNION ALL
-  SELECT 'United Arab Emirates','امارات متحده عربی' UNION ALL
-  SELECT 'Saudi Arabia','عربستان' UNION ALL
-  SELECT 'Saudi Arabia','عربستان سعودی' UNION ALL
-  SELECT 'Pakistan','پاکستان' UNION ALL
-  SELECT 'Afghanistan','افغانستان' UNION ALL
-  SELECT 'India','هند'
-) x ON x.canonical=c.name;
+JOIN country_alias_map x ON x.canonical=c.name;
 
 -- Existing country strings are converted to canonical English labels when known.
 UPDATE films
