@@ -88,7 +88,7 @@ export async function collectionRoutes(request,env,url,user){
     const count=await db.prepare("SELECT COUNT(*) AS total FROM user_collection_films WHERE collection_id=?").bind(collection.id).first();
     if(Number(count?.total||0)>=500)return fail("هر مجموعه حداکثر می‌تواند ۵۰۰ فیلم داشته باشد.",409);
     try{
-      const inserted=await db.prepare("INSERT INTO user_collection_films(collection_id,film_id,sort_order) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM user_collection_films WHERE collection_id=?) < 500").bind(collection.id,filmId,Number(count?.total||0),collection.id,collection.id).run();
+      const inserted=await db.prepare("INSERT INTO user_collection_films(collection_id,film_id,sort_order) SELECT ?,?,? WHERE (SELECT COUNT(*) FROM user_collection_films WHERE collection_id=?) < 500").bind(collection.id,filmId,Number(count?.total||0),collection.id).run();
       if(!Number(inserted.meta?.changes||0))return fail("هر مجموعه حداکثر می‌تواند ۵۰۰ فیلم داشته باشد.",409);
     }catch(error){
       if(String(error).includes("UNIQUE"))return fail("این فیلم قبلاً به مجموعه اضافه شده است.",409);
