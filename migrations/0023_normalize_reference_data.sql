@@ -14,6 +14,70 @@ CREATE UNIQUE INDEX ux_entity_alias_lookup
 CREATE INDEX ix_entity_alias_entity
   ON entity_aliases(entity_type, entity_id);
 
+-- Merge verified Persian spellings into existing English actor records.
+CREATE TABLE _migration_actor_alias_map(alias TEXT NOT NULL, canonical_name TEXT NOT NULL);
+INSERT INTO _migration_actor_alias_map(alias,canonical_name) VALUES
+ ('آدام سندلر','Adam Sandler'),('آلن آرکین','Alan Arkin'),('بیلی باب تورنتون','Billy Bob Thornton'),
+ ('کریس کوپر','Chris Cooper'),('دوایت یوآکم','Dwight Yoakam'),('اد هریس','Ed Harris'),
+ ('ادوارد نورتون','Edward Norton'),('ایوان مک‌گرگور','Ewan McGregor'),('فرانسیس مک‌دورمند','Frances McDormand'),
+ ('جین هکمن','Gene Hackman'),('جفری راش','Geoffrey Rush'),('جورج کلونی','George Clooney'),
+ ('جولیا رابرتس','Julia Roberts'),('جولی کریستی','Julie Christie'),('لورا درن','Laura Dern'),
+ ('لورا لینی','Laura Linney'),('لیام نیسون','Liam Neeson'),('مگی چانگ','Maggie Cheung'),
+ ('نیک نولتی','Nick Nolte'),('پاتریک استوارت','Patrick Stewart'),('ران لیوینگستون','Ron Livingston'),
+ ('ساندرا بولاک','Sandra Bullock'),('استنلی توچی','Stanley Tucci'),('استیو بوشمی','Steve Buscemi'),
+ ('تام کروز','Tom Cruise'),('تام هنکس','Tom Hanks'),('وودی هارلسون','Woody Harrelson'),('کوین بیکن','Kevin Bacon');
+INSERT OR IGNORE INTO entity_aliases(entity_type,entity_id,alias)
+SELECT 'actors',target.id,m.alias FROM _migration_actor_alias_map m
+JOIN actors source ON lower(trim(source.name))=lower(trim(m.alias))
+JOIN actors target ON lower(trim(target.name))=lower(trim(m.canonical_name));
+INSERT OR IGNORE INTO film_actors(film_id,actor_id,position)
+SELECT fa.film_id,target.id,MIN(fa.position) FROM film_actors fa
+JOIN actors source ON source.id=fa.actor_id
+JOIN _migration_actor_alias_map m ON lower(trim(source.name))=lower(trim(m.alias))
+JOIN actors target ON lower(trim(target.name))=lower(trim(m.canonical_name))
+GROUP BY fa.film_id,target.id;
+DELETE FROM film_actors WHERE actor_id IN (
+ SELECT source.id FROM actors source JOIN _migration_actor_alias_map m ON lower(trim(source.name))=lower(trim(m.alias))
+ JOIN actors target ON lower(trim(target.name))=lower(trim(m.canonical_name))
+);
+DELETE FROM actors WHERE id IN (
+ SELECT source.id FROM actors source JOIN _migration_actor_alias_map m ON lower(trim(source.name))=lower(trim(m.alias))
+ JOIN actors target ON lower(trim(target.name))=lower(trim(m.canonical_name))
+);
+DROP TABLE _migration_actor_alias_map;
+
+-- Merge verified Persian spellings into existing English director records.
+CREATE TABLE _migration_director_alias_map(alias TEXT NOT NULL, canonical_name TEXT NOT NULL);
+INSERT INTO _migration_director_alias_map(alias,canonical_name) VALUES
+ ('آلخاندرو آمنابار','Alejandro Amenábar'),('الخاندرو آمنابار','Alejandro Amenábar'),
+ ('آنگ لی','Ang Lee'),('دنی بویل','Danny Boyle'),('دیوید فینچر','David Fincher'),
+ ('دیوید لینچ','David Lynch'),('داگ لیمان','Doug Liman'),('جیمز منگولد','James Mangold'),
+ ('ژان-ژاک آنو','Jean-Jacques Annaud'),('کنت برانا','Kenneth Branagh'),
+ ('مارتین اسکورسیزی','Martin Scorsese'),('نیکلاس ویندینگ رفن','Nicolas Winding Refn'),
+ ('پل توماس اندرسن','Paul Thomas Anderson'),('پیتر جکسون','Peter Jackson'),
+ ('کوئنتین تارانتینو','Quentin Tarantino'),('رابرت رودریگز','Robert Rodriguez'),
+ ('رابرت زمکیس','Robert Zemeckis'),('استیون اسپیلبرگ','Steven Spielberg'),
+ ('تری جورج','Terry George'),('تام تیکور','Tom Tykwer');
+INSERT OR IGNORE INTO entity_aliases(entity_type,entity_id,alias)
+SELECT 'directors',target.id,m.alias FROM _migration_director_alias_map m
+JOIN directors source ON lower(trim(source.name))=lower(trim(m.alias))
+JOIN directors target ON lower(trim(target.name))=lower(trim(m.canonical_name));
+UPDATE films SET director_id=(
+ SELECT target.id FROM directors source
+ JOIN _migration_director_alias_map m ON lower(trim(source.name))=lower(trim(m.alias))
+ JOIN directors target ON lower(trim(target.name))=lower(trim(m.canonical_name))
+ WHERE source.id=films.director_id LIMIT 1
+)
+WHERE director_id IN (
+ SELECT source.id FROM directors source JOIN _migration_director_alias_map m ON lower(trim(source.name))=lower(trim(m.alias))
+ JOIN directors target ON lower(trim(target.name))=lower(trim(m.canonical_name))
+);
+DELETE FROM directors WHERE id IN (
+ SELECT source.id FROM directors source JOIN _migration_director_alias_map m ON lower(trim(source.name))=lower(trim(m.alias))
+ JOIN directors target ON lower(trim(target.name))=lower(trim(m.canonical_name))
+);
+DROP TABLE _migration_director_alias_map;
+
 CREATE TABLE countries (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL UNIQUE
