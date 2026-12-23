@@ -138,15 +138,21 @@ async function api(request, env, url) {
     }
     if(request.method==="DELETE"){
       await env.DB.prepare("DELETE FROM user_watchlist WHERE user_id=? AND film_id=?").bind(user.id,filmId).run();
+      await env.DB.prepare("DELETE FROM user_film_recommendation_states WHERE user_id=? AND film_id=? AND state='never'").bind(user.id,filmId).run();
       return json({ok:true,saved:false});
     }
     const body=await request.json().catch(()=>null);
     const status=body?.status||"planned";
-    if(!["planned","watched"].includes(status))return json({error:"وضعیت تماشا معتبر نیست."},400);
+    if(!["planned","watched","never"].includes(status))return json({error:"وضعیت فیلم معتبر نیست."},400);
     await env.DB.prepare(`
       INSERT INTO user_watchlist(user_id,film_id,status) VALUES(?,?,?)
       ON CONFLICT(user_id,film_id) DO UPDATE SET status=excluded.status,updated_at=CURRENT_TIMESTAMP
     `).bind(user.id,filmId,status).run();
+    if(status==="never"){
+      await env.DB.prepare("INSERT INTO user_film_recommendation_states(user_id,film_id,state) VALUES(?,?,'never') ON CONFLICT(user_id,film_id) DO UPDATE SET state='never',updated_at=CURRENT_TIMESTAMP").bind(user.id,filmId).run();
+    }else{
+      await env.DB.prepare("DELETE FROM user_film_recommendation_states WHERE user_id=? AND film_id=? AND state='never'").bind(user.id,filmId).run();
+    }
     return json({ok:true,saved:true,status});
   }
   if(url.pathname==="/api/v1/discovery/moods" && request.method==="GET"){
@@ -252,13 +258,14 @@ async function api(request, env, url) {
     const film=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(filmId).first();
     if(!film)return json({error:"فیلم پیدا نشد."},404);
     await env.DB.prepare("INSERT INTO user_film_recommendation_states(user_id,film_id,state) VALUES(?,?,?) ON CONFLICT(user_id,film_id) DO UPDATE SET state=excluded.state,updated_at=CURRENT_TIMESTAMP").bind(user.id,filmId,state).run();
-    if(state==="seen"){
+    if(state==="seen" || state==="never"){
+      const watchlistStatus=state==="seen"?"watched":"never";
       await env.DB.prepare(`
-        INSERT INTO user_watchlist(user_id,film_id,status) VALUES(?,?,"watched")
-        ON CONFLICT(user_id,film_id) DO UPDATE SET status="watched",updated_at=CURRENT_TIMESTAMP
-      `).bind(user.id,filmId).run();
+        INSERT INTO user_watchlist(user_id,film_id,status) VALUES(?,?,?)
+        ON CONFLICT(user_id,film_id) DO UPDATE SET status=excluded.status,updated_at=CURRENT_TIMESTAMP
+      `).bind(user.id,filmId,watchlistStatus).run();
     }
-    return json({ok:true,state,watchlist_status:state==="seen"?"watched":null});
+    return json({ok:true,state,watchlist_status:state==="seen"?"watched":state==="never"?"never":null});
   }
   const filmFeedbackPath=url.pathname.match(/^\/api\/films\/(\d+)\/(rating|comments)$/);
   if(filmFeedbackPath && ["PUT","POST"].includes(request.method)){
