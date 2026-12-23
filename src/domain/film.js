@@ -4,6 +4,10 @@ async function resolveNamedId(db,table,value){
   const name=String(value||"").trim();if(!name)return null;
   let row=await db.prepare("SELECT id FROM "+target+" WHERE lower(trim(name))=lower(trim(?)) ORDER BY id LIMIT 1").bind(name).first();
   if(row)return row.id;
+  if(table==="actors"||table==="directors"){
+    row=await db.prepare("SELECT entity_id AS id FROM entity_aliases WHERE entity_type=? AND lower(trim(alias))=lower(trim(?)) ORDER BY entity_id LIMIT 1").bind(table,name).first();
+    if(row)return row.id;
+  }
   await db.prepare("INSERT OR IGNORE INTO "+target+"(name) VALUES(?)").bind(name).run();
   row=await db.prepare("SELECT id FROM "+target+" WHERE lower(trim(name))=lower(trim(?)) ORDER BY id LIMIT 1").bind(name).first();
   if(!row)throw new Error("entity_insert_failed");
