@@ -108,7 +108,7 @@ export default {
           const response = await api(request, env, url);
           if (response.ok) {
             const headers = new Headers(response.headers);
-            headers.set("cache-control", "public, max-age=0, s-maxage=90");
+            headers.set("cache-control", "public, max-age=0, s-maxage=21600");
             const cacheable = new Response(response.body, {
               status: response.status,
               statusText: response.statusText,
