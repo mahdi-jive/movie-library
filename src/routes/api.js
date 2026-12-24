@@ -482,17 +482,20 @@ async function api(request, env, url) {
   if(tokenPath && ["GET","POST","DELETE"].includes(request.method)) {
     if(!sessionUser || !can(sessionUser,"users.roles.manage")) return json({error:"مدیریت توکن‌ها فقط با نشست مدیر مجاز است."},403);
     if(request.method==="GET") {
-      const {results=[]}=await env.DB.prepare("SELECT id,name,token_prefix,created_at,expires_at,last_used_at,revoked_at FROM api_tokens WHERE user_id=? ORDER BY id DESC").bind(sessionUser.id).all();
-      return json(results);
+      const {results=[]}=await env.DB.prepare("SELECT id,name,token_prefix,scopes_json,created_at,expires_at,last_used_at,revoked_at FROM api_tokens WHERE user_id=? ORDER BY id DESC").bind(sessionUser.id).all();
+      return json(results.map(item=>{let scopes=[];try{scopes=JSON.parse(item.scopes_json||"[]")}catch{};return {...item,scopes,scopes_json:undefined}}));
     }
     if(request.method==="POST") {
       const body=await request.json().catch(()=>null);
       const name=String(body?.name||"").trim().slice(0,80);
       const days=body?.expiresInDays===undefined?90:Number(body.expiresInDays);
+      const allowedScopes=["films.create","films.update","films.delete"];
+      const scopes=Array.isArray(body?.scopes)?[...new Set(body.scopes.map(x=>String(x)))]:[];
       if(!name || !Number.isInteger(days) || days<1 || days>365) return json({error:"نام توکن و مدت اعتبار ۱ تا ۳۶۵ روز الزامی است."},400);
+      if(!scopes.length || scopes.some(scope=>!allowedScopes.includes(scope)||!sessionUser.permissions.includes(scope))) return json({error:"حداقل یک مجوز معتبر و در دسترس مدیر انتخاب کنید."},400);
       const rawToken="mlv1_"+randomToken();
       const now=Math.floor(Date.now()/1000), expiresAt=now+days*86400;
-      const result=await env.DB.prepare("INSERT INTO api_tokens(user_id,name,token_prefix,token_hash,created_at,expires_at) VALUES(?,?,?,?,?,?)").bind(sessionUser.id,name,rawToken.slice(0,14),await hash(rawToken),now,expiresAt).run();
+      const result=await env.DB.prepare("INSERT INTO api_tokens(user_id,name,token_prefix,token_hash,scopes_json,created_at,expires_at) VALUES(?,?,?,?,?,?,?)").bind(sessionUser.id,name,rawToken.slice(0,14),await hash(rawToken),JSON.stringify(scopes),now,expiresAt).run();
       await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("api_token_created:"+result.meta.last_row_id+":by:"+sessionUser.id).run();
       return json({id:result.meta.last_row_id,name,token:rawToken,tokenPrefix:rawToken.slice(0,14),expiresAt,warning:"این توکن فقط همین یک‌بار نمایش داده می‌شود؛ آن را محرمانه نگه دارید."},201);
     }
