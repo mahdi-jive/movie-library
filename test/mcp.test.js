@@ -53,6 +53,6 @@ test("MCP tools/call returns a standard CallToolResult", async () => {
   assert.equal(payload.result.content[0].type,"text");
   assert.equal(typeof payload.result.content[0].text,"string");
   assert.equal(payload.result.isError,undefined,payload.result.content?.[0]?.text||JSON.stringify(payload));
-  assert.equal(payload.result.structuredContent.films,1,JSON.stringify(payload));
   assert.equal(payload.result.isError,undefined);
+  assert.equal(JSON.parse(payload.result.content[0].text).films,1);
 });
