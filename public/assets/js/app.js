@@ -48,7 +48,7 @@ function activateAdminTab(tab,push=false){
  const labels={overview:['داشبورد','نمای کلی و آمار کتابخانه'],films:['مدیریت فیلم‌ها','جستجو، ثبت و سازمان‌دهی فیلم‌ها'],tmdb:['جستجو و ورود از TMDB','دریافت اطلاعات فیلم از پایگاه TMDB'],comments:['نظرات کاربران','بررسی و مدیریت نظرات ثبت‌شده'],data:['مدیریت داده‌ها','ورود و خروجی اطلاعات کتابخانه'],quality:['کنترل کیفیت','بررسی کامل بودن اطلاعات، لینک‌ها و تصاویر'],settings:['تنظیمات سایت','تنظیمات عمومی و اتصال سرویس‌ها']};
  $('#admin-heading').textContent=labels[tab][0];$('#admin-caption').textContent=labels[tab][1];$('#new-film').classList.toggle('hidden',!films);
  const state=new URLSearchParams(location.search);if(tab==='films')state.delete('tab');else state.set('tab',tab);history[push?'pushState':'replaceState']({},'',location.pathname+'?'+state.toString());
- setAdminSidebarOpen(false);if(dashboard)loadStats();if(comments)loadAdminComments();if(dataTab)loadEntities();if(qualityTab)loadQuality();if(settingsTab)loadSiteSettings();
+ setAdminSidebarOpen(false);if(dashboard)loadStats();if(comments)loadAdminComments();if(dataTab)loadEntities();if(qualityTab)loadQuality();if(settingsTab){loadSiteSettings();loadApiTokens();}
 }
 document.querySelectorAll('[data-nav-parent]').forEach(b=>b.addEventListener('click',()=>{
  const group=b.closest('[data-nav-group]');
@@ -531,7 +531,7 @@ async function loadStats(){const r=await fetch('/api/films?admin=1&page=1&pageSi
 
 let pendingImportNew=[],importController=null,importCancelRequested=false;
 async function adminJson(url,options={}){const r=await fetch(url,{credentials:'same-origin',...options}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'عملیات ناموفق بود (HTTP '+r.status+')');return d}
-async function loadAdminTools(){await Promise.all([loadQuality(),loadEntities(),loadSiteSettings()]);updateSelectedCount()}
+async function loadAdminTools(){await Promise.all([loadQuality(),loadEntities(),loadSiteSettings(),loadApiTokens()]);updateSelectedCount()}
 async function loadSiteSettings(){
  const host=$('#site-settings-list'),status=$('#site-settings-status');
  host.textContent='در حال دریافت تنظیمات...';status.textContent='';
@@ -541,6 +541,34 @@ async function loadSiteSettings(){
   host.innerHTML=data.settings.map(item=>'<div class="tool-setting tool-wide"><label>'+esc(item.label)+'<input class="field" type="'+(item.secret?'password':'text')+'" autocomplete="off" data-setting-key="'+esc(item.key)+'" maxlength="4096" placeholder="'+(item.configured?'برای تغییر، مقدار جدید را وارد کنید':'مقدار اختیاری؛ در صورت نیاز وارد کنید')+'"></label><small class="section-help">وضعیت: '+(item.configured?'تنظیم شده':'خالی')+' · منبع: '+sourceLabel[item.source]+'</small><label class="section-help"><input type="checkbox" data-reset-key="'+esc(item.key)+'"> حذف مقدار دیتابیس و بازگشت به پیش‌فرض Cloudflare</label></div>').join('');
  }catch(e){host.textContent=e.message}
 }
+
+
+async function loadApiTokens(){
+ const host=$('#api-token-list'),status=$('#api-token-status');if(!host)return;
+ host.textContent='در حال دریافت توکن‌ها...';
+ try{
+  const items=await adminJson('/api/tokens');
+  host.innerHTML=items.length?items.map(item=>'<div class="tool-setting tool-wide"><strong>'+esc(item.name)+'</strong><p class="section-help">'+esc(item.token_prefix)+' · مجوزها: '+(item.scopes||[]).map(esc).join('، ')+' · انقضا: '+new Date(item.expires_at*1000).toLocaleDateString('fa-IR')+' · آخرین استفاده: '+(item.last_used_at?new Date(item.last_used_at*1000).toLocaleString('fa-IR'):'هنوز استفاده نشده')+' · '+(item.revoked_at?'لغوشده':'فعال')+'</p>'+(item.revoked_at?'':'<button class="btn danger" type="button" data-revoke-api-token="'+item.id+'">لغو توکن</button>')+'</div>').join(''):'هنوز توکنی ساخته نشده است.';
+ }catch(e){host.textContent=e.message}
+}
+$('#api-token-form')?.addEventListener('submit',async e=>{
+ e.preventDefault();const button=$('#api-token-create'),status=$('#api-token-status'),once=$('#api-token-once');
+ const scopes=[...document.querySelectorAll('[data-api-scope]:checked')].map(x=>x.dataset.apiScope);
+ button.disabled=true;once.classList.add('hidden');once.textContent='';status.textContent='در حال ساخت توکن...';
+ try{
+  const data=await adminJson('/api/tokens',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:$('#api-token-name').value.trim(),expiresInDays:Number($('#api-token-days').value),scopes})});
+  once.innerHTML='<strong>توکن ساخته شد؛ فقط همین یک‌بار نمایش داده می‌شود.</strong><p class="section-help">آن را در محل امنی نگهداری کنید و در چت یا کد عمومی قرار ندهید.</p><code id="api-token-value"></code> <button class="btn light" type="button" id="api-token-copy">کپی</button>';
+  $('#api-token-value').textContent=data.token;once.classList.remove('hidden');
+  $('#api-token-copy').onclick=async()=>{try{await navigator.clipboard.writeText(data.token);status.textContent='توکن کپی شد.'}catch{status.textContent='کپی خودکار ممکن نیست؛ توکن را از کادر انتخاب کنید.'}};
+  status.textContent='توکن با مجوزهای انتخاب‌شده ساخته شد.';$('#api-token-name').value='';await loadApiTokens();
+ }catch(err){status.textContent=err.message}
+ finally{button.disabled=false}
+});
+$('#api-token-list')?.addEventListener('click',async e=>{
+ const button=e.target.closest('[data-revoke-api-token]');if(!button)return;
+ if(!confirm('این توکن فوراً از دسترس خارج شود؟'))return;
+ button.disabled=true;try{await adminJson('/api/tokens/'+button.dataset.revokeApiToken,{method:'DELETE'});$('#api-token-status').textContent='توکن لغو شد.';await loadApiTokens()}catch(err){$('#api-token-status').textContent=err.message;button.disabled=false}
+});
 
 $('#reload-site-settings').onclick=loadSiteSettings;
 $('#save-site-settings').onclick=async()=>{

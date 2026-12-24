@@ -20,7 +20,7 @@
 const r = await fetch('/api/tokens', {
   method: 'POST',
   headers: {'Content-Type': 'application/json'},
-  body: JSON.stringify({name: 'Postman', expiresInDays: 90})
+  body: JSON.stringify({name: 'Content assistant', expiresInDays: 90, scopes: ['films.create','films.update']})
 });
 const result = await r.json();
 console.log(result.token); // فقط همین بار نمایش داده می‌شود
@@ -28,7 +28,9 @@ console.log(result.token); // فقط همین بار نمایش داده می‌
 
 - ایجاد، فهرست و لغو توکن نیازمند نشست مدیر و مجوز `users.roles.manage` است.
 - توکن‌ها به‌صورت SHA-256 hash ذخیره می‌شوند؛ مقدار خام فقط هنگام ساخت نمایش داده می‌شود.
-- مجوزهای توکن در هر درخواست از نقش‌های فعلی کاربر خوانده می‌شوند.
+- هر توکن فقط مجوزهای انتخاب‌شده هنگام ساخت را دارد؛ مجوزهای توکن با مجوزهای فعلی حساب مدیر اشتراک گرفته می‌شوند و نمی‌توانند دسترسی بیشتری از مدیر داشته باشند.
+- دامنه‌های مجاز توکن: `films.create`، `films.update` و `films.delete`. برای اتصال تولید محتوا فقط `films.create` و در صورت نیاز `films.update` را انتخاب کنید؛ حذف فیلم را فعال نکنید.
+- توکن‌های قدیمی بدون دامنه دسترسی پس از مهاجرت فاقد مجوز خواهند بود؛ برای آن‌ها توکن جدید بسازید.
 - اعتبار پیش‌فرض ۹۰ روز و حداکثر ۳۶۵ روز است؛ لغو توکن بلافاصله اثر می‌کند.
 - توکن را در کد عمومی، مخزن Git یا لاگ‌ها قرار ندهید.
 
