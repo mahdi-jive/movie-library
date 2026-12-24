@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "check": "node --check src/index.js && node --check src/routes/api.js && node --check src/routes/admin-tools.js && node --check src/services/auth.js && node --check src/services/settings.js && node --check src/services/tmdb.js && node --check src/services/tmdb-mapper.js && node --check src/services/image-backfill.js && node --check src/services/content-review.js && node --check src/services/collections.js && node --check src/domain/film.js && node --check src/lib/http.js && node --check src/lib/remote-image.js && node --check src/openapi.js && node --check src/routes/mcp.js && node --check src/services/mcp-content.js && node --check public/assets/js/button-icons.js && node --check public/assets/js/app.js && node --check public/assets/js/tmdb-admin.js",
+    "check": "node --check src/index.js && node --check src/routes/api.js && node --check src/routes/admin-tools.js && node --check src/services/auth.js && node --check src/services/settings.js && node --check src/services/tmdb.js && node --check src/services/tmdb-mapper.js && node --check src/services/image-backfill.js && node --check src/services/content-review.js && node --check src/services/collections.js && node --check src/domain/film.js && node --check src/lib/http.js && node --check src/lib/remote-image.js && node --check src/openapi.js && node --check public/assets/js/button-icons.js && node --check public/assets/js/app.js && node --check public/assets/js/tmdb-admin.js",
     "test": "node --test"
   },
   "devDependencies": {
