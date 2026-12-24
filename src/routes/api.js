@@ -137,7 +137,7 @@ async function api(request, env, url) {
     return new Response("{}",{headers:{...cors,"set-cookie":"ml_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0"}});
   }
   const sessionUser=await currentUser(request,env);
-  const user=await authenticatedUser(request,env);
+  const user=usesBearer?await authenticatedUser(request,env):sessionUser;
   const collectionResponse=await collectionRoutes(request,env,url,user);
   if(collectionResponse)return collectionResponse;
   const adminResponse = await adminTools(request,env,url,user);
