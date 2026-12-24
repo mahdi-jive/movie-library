@@ -1,4 +1,4 @@
-const REVIEW_SCHEMA_VERSION = 1;
+const REVIEW_SCHEMA_VERSION = 2;
 const DEFAULT_BATCH_SIZE = 25;
 
 async function fingerprint(value) {
@@ -18,7 +18,6 @@ function issuesFor(film) {
   if (!film.has_actor) issues.push("actors");
   if (!film.has_image) issues.push("images");
   if (!film.tmdb_id) issues.push("tmdb_id");
-  if (film.dubbed_fa === "unknown") issues.push("dubbed_fa");
   return issues;
 }
 
