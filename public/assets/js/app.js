@@ -601,6 +601,7 @@ $('#save-site-settings').onclick=async()=>{
  catch(e){status.textContent=e.message}
  finally{button.disabled=false}
 };
+let contentAutomationAutoStarted=false;
 async function loadContentAutomation(){
  const status=$('#content-automation-status'),summary=$('#content-automation-summary'),items=$('#content-automation-items');
  if(!status||!summary||!items)return;
@@ -610,7 +611,11 @@ async function loadContentAutomation(){
   summary.innerHTML='<div class="quality-grid"><div><b>'+fa(d.total)+'</b><small>کل فیلم‌ها</small></div><div><b>'+fa(d.reviewed)+'</b><small>بررسی‌شده و بدون نقص</small></div><div><b>'+fa(d.needs_attention)+'</b><small>نیازمند تکمیل یا تصمیم</small></div><div><b>'+fa(d.pending)+'</b><small>در صف بررسی محتوا</small></div></div><p class="section-help">تصاویر: '+fa(d.total-(d.images?.missing_images||0))+' فیلم دارای تصویر · '+fa(d.images?.pending||0)+' در صف دریافت · '+fa(d.images?.failed||0)+' ناموفق · '+fa(d.images?.not_found||0)+' بدون تطبیق TMDB · '+fa(d.images?.not_queued||0)+' خارج از صف</p>'+(d.images?.recent_errors?.length?'<p class="section-help">آخرین خطای دریافت تصویر ('+esc(d.images.recent_errors[0].title)+'): '+esc(d.images.recent_errors[0].message)+'</p>':'');
   const labels={title_fa:'عنوان فارسی',title_original:'عنوان اصلی',director:'کارگردان',country:'کشور',synopsis:'خلاصه داستان',genres:'ژانر',actors:'بازیگران',images:'تصویر',tmdb_id:'شناسه TMDB',dubbed_fa:'وضعیت دوبله'};
   items.innerHTML='<h4>مواردی که نیاز به رسیدگی دارند</h4>'+(d.items.length?d.items.map(x=>'<div class="tool-row"><strong>'+esc(x.title_fa||x.title_original)+'</strong> · '+yearBadge(x.release_year)+'<div class="section-help">'+x.issues.map(k=>esc(labels[k]||k)).join('، ')+'</div></div>').join(''):'<p class="section-help">موردی برای رسیدگی باقی نمانده است.</p>');
-  status.textContent='این فرایند خودکار اجرا نمی‌شود و فقط با دکمه اجرای دستی شروع می‌شود؛ تغییرات جدید در صف بررسی قرار می‌گیرند.';
+  status.textContent=(d.images?.pending||0)>0?'تعداد '+fa(d.images.pending)+' فیلم در صف است؛ پردازش خودکار به‌زودی شروع می‌شود.':'صف پردازش تصویر خالی است.';
+  if((d.images?.pending||0)>0&&!contentAutomationAutoStarted){
+   contentAutomationAutoStarted=true;
+   setTimeout(()=>runContentAutomation(),500);
+  }
  }catch(e){status.textContent=e.message}
 }
 async function runContentAutomation(){
