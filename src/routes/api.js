@@ -22,6 +22,38 @@ async function hydrateFilmList(db, films, includeLinks=false) {
   for(const row of imageRows.results)if(!images.has(row.film_id))images.set(row.film_id,row.url);
   for(const row of linkRows.results){if(!links.has(row.film_id))links.set(row.film_id,[]);const {film_id,...link}=row;links.get(film_id).push(link);}
   return films.map(f=>({...f,genres:genres.get(f.id)||[],actors:actors.get(f.id)||[],primary_image_url:images.get(f.id)||null,...(includeLinks?{links:links.get(f.id)||[]}: {})}));
+
+}
+
+async function getPublicFilmFilters(db, origin) {
+  let cache;
+  let cacheKey;
+  try {
+    if (typeof caches !== "undefined" && caches.default) {
+      cache = caches.default;
+      cacheKey = new Request(new URL("/__internal/cache/public-film-filters-v1", origin), { method: "GET" });
+      const cached = await cache.match(cacheKey);
+      if (cached) return await cached.json();
+    }
+  } catch {}
+
+  const [years, genres] = await Promise.all([
+    db.prepare("SELECT DISTINCT release_year FROM films ORDER BY release_year DESC").all(),
+    db.prepare("SELECT DISTINCT name FROM genres ORDER BY name").all()
+  ]);
+  const filters = {
+    years: (years.results || []).map(row => row.release_year),
+    genres: (genres.results || []).map(row => row.name)
+  };
+
+  if (cache && cacheKey) {
+    try {
+      await cache.put(cacheKey, new Response(JSON.stringify(filters), {
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=0, s-maxage=300" }
+      }));
+    } catch {}
+  }
+  return filters;
 }
 
 async function api(request, env, url) {
@@ -52,10 +84,9 @@ async function api(request, env, url) {
     const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE "+where).bind(...args).first();
     const {results=[]}=await env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?").bind(...args,pageSize,(page-1)*pageSize).all();
     const items=await hydrateFilmList(env.DB,results);
-    const years=await env.DB.prepare("SELECT DISTINCT release_year FROM films ORDER BY release_year DESC").all();
-    const genres=await env.DB.prepare("SELECT DISTINCT name FROM genres ORDER BY name").all();
+    const filters=await getPublicFilmFilters(env.DB,url.origin);
     const total=Number(count?.total||0);
-    return json({items,total,page,totalPages:Math.max(1,Math.ceil(total/pageSize)),pageSize,filters:{years:years.results.map(x=>x.release_year),genres:genres.results.map(x=>x.name)}});
+    return json({items,total,page,totalPages:Math.max(1,Math.ceil(total/pageSize)),pageSize,filters});
   }
   if (request.method==="GET" && url.pathname==="/api/films") {
     const adminMode=url.searchParams.get("admin")==="1";
@@ -76,11 +107,10 @@ async function api(request, env, url) {
       const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE "+where).bind(...args).first();
       const {results=[]}=await env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?").bind(...args,pageSize,(page-1)*pageSize).all();
       const items=await hydrateFilmList(env.DB,results);
-      const years=await env.DB.prepare("SELECT DISTINCT release_year FROM films ORDER BY release_year DESC").all();
-      const genres=await env.DB.prepare("SELECT DISTINCT name FROM genres ORDER BY name").all();
+      const filters=await getPublicFilmFilters(env.DB,url.origin);
       const stats=await env.DB.prepare("SELECT ROUND(AVG(imdb_rating),1) AS averageRating,MAX(release_year) AS latestYear FROM films").first();
       const total=Number(count?.total||0);
-      return json({items,total,page,totalPages:Math.max(1,Math.ceil(total/pageSize)),pageSize,averageRating:stats?.averageRating,latestYear:stats?.latestYear,filters:{years:years.results.map(x=>x.release_year),genres:genres.results.map(x=>x.name)}});
+      return json({items,total,page,totalPages:Math.max(1,Math.ceil(total/pageSize)),pageSize,averageRating:stats?.averageRating,latestYear:stats?.latestYear,filters});
     }
     const {results=[]}=await env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id ORDER BY f.release_year DESC, f.imdb_rating DESC").all();
     const out=await hydrateFilmList(env.DB,results,true);
@@ -107,7 +137,7 @@ async function api(request, env, url) {
     return new Response("{}",{headers:{...cors,"set-cookie":"ml_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0"}});
   }
   const sessionUser=await currentUser(request,env);
-  const user=await authenticatedUser(request,env);
+  const user=bearerHeader?await authenticatedUser(request,env):sessionUser;
   const collectionResponse=await collectionRoutes(request,env,url,user);
   if(collectionResponse)return collectionResponse;
   const adminResponse = await adminTools(request,env,url,user);
