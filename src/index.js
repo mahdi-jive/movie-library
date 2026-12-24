@@ -1,8 +1,7 @@
 import { api } from "./routes/api.js";
-import { githubAuth, emailPasswordAuth, emailPasswordRegister, authenticatedUser, can, accountManagement } from "./services/auth.js";
+import { githubAuth, emailPasswordAuth, emailPasswordRegister, accountManagement } from "./services/auth.js";
 import { json } from "./lib/http.js";
 import { OPENAPI } from "./openapi.js";
-import { mcpHandler, integrationTokensHandler } from "./routes/mcp.js";
 
 async function serveAssets(request, env, url) {
   const isSharedCollectionPage = request.method === "GET" && /^\/collections\/[A-Za-z0-9_-]{12,32}\/?$/.test(url.pathname);
@@ -44,14 +43,6 @@ async function serveAssets(request, env, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === "/admin/api-token" && request.method === "GET") {
-      const admin = await authenticatedUser(request, env);
-      if (!can(admin, "users.roles.manage")) return new Response("برای ساخت توکن ابتدا با حساب مدیر وارد شوید.", { status: 401, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
-      const page = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ساخت توکن API</title><style>body{font-family:system-ui;background:#111827;color:#f9fafb;margin:0;padding:24px}.card{max-width:520px;margin:8vh auto;background:#1f2937;padding:24px;border-radius:16px}button{background:#2563eb;color:white;border:0;border-radius:9px;padding:12px 18px;font-size:16px;cursor:pointer}button:disabled{opacity:.5}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#111827;padding:14px;border-radius:8px;user-select:all}p{line-height:1.9;color:#d1d5db}.muted{font-size:13px;color:#9ca3af}</style><main class="card"><h2>ساخت توکن ثبت فیلم</h2><p>با نشست مدیر فعلی، یک توکن با مجوز ثبت فیلم و اعتبار ۹۰ روزه ایجاد می‌شود.</p><button id="create">ساخت توکن</button><button id="copy" hidden type="button">کپی توکن</button><p id="status" role="status"></p><pre id="token" hidden></pre><p class="muted">توکن فقط یک‌بار نمایش داده می‌شود. آن را در اختیار دیگران قرار ندهید.</p></main><script>const b=document.querySelector('#create'),s=document.querySelector('#status'),t=document.querySelector('#token'),copy=document.querySelector('#copy');copy.onclick=async()=>{try{await navigator.clipboard.writeText(t.textContent);s.textContent='توکن کپی شد.'}catch{s.textContent='کپی خودکار ممکن نیست؛ متن توکن را انتخاب و کپی کنید.'}};b.onclick=async()=>{b.disabled=true;s.textContent='در حال ساخت...';try{const r=await fetch('/api/tokens',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'ChatGPT Movie Import',expiresInDays:90})});const d=await r.json();if(!r.ok)throw new Error(d.error||'ساخت توکن ناموفق بود');t.hidden=false;t.textContent=d.token;document.querySelector('#copy').hidden=false;s.textContent='توکن ساخته شد؛ آن را کپی و محرمانه نگهداری کنید.';b.textContent='توکن ساخته شد'}catch(e){s.textContent=e.message;b.disabled=false}}</script></html>`;
-      return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
-    }
-    if (url.pathname === "/mcp") return mcpHandler(request, env);
-    if (url.pathname === "/api/admin/integrations/tokens" || url.pathname.startsWith("/api/admin/integrations/tokens/")) return integrationTokensHandler(request, env);
     if (request.method === "OPTIONS") return new Response(null, { status: 204 });
     if (url.pathname === "/auth/email") return emailPasswordAuth(request, env);
     if (url.pathname === "/auth/register") return emailPasswordRegister(request, env);
