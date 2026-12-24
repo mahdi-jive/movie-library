@@ -49,7 +49,7 @@ async function getPublicFilmFilters(db, origin) {
   if (cache && cacheKey) {
     try {
       await cache.put(cacheKey, new Response(JSON.stringify(filters), {
-        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=0, s-maxage=300" }
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=0, s-maxage=21600" }
       }));
     } catch {}
   }
