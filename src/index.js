@@ -99,7 +99,9 @@ export default {
           !request.headers.has("Cookie");
         if (cacheablePublicList) {
           const cache = caches.default;
-          const cacheKey = new Request(url.href, { method: "GET" });
+          const canonicalUrl = new URL(url.href);
+          canonicalUrl.searchParams.sort();
+          const cacheKey = new Request(canonicalUrl.toString(), { method: "GET" });
           let cached = null;
           try { cached = await cache.match(cacheKey); } catch {}
           if (cached) return cached;
