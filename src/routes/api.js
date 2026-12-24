@@ -63,6 +63,7 @@ async function api(request, env, url) {
   if(request.method==="GET" && url.pathname==="/openapi.json") return json(OPENAPI);
   if(request.method==="GET" && url.pathname==="/api/v1/films") {
     const adminMode=url.searchParams.get("admin")==="1";
+    const compactMode=!adminMode && url.searchParams.get("compact")==="1";
     if(adminMode && !can(await authenticatedUser(request,env),"films.create")) return json({error:"دسترسی مدیریتی لازم است."},403);
     const page=Math.max(1,Math.min(100000,Number(url.searchParams.get("page"))||1));
     const pageSize=Math.max(1,Math.min(100,Number(url.searchParams.get("pageSize"))||20));
@@ -81,9 +82,16 @@ async function api(request, env, url) {
     const where=["(?='' OR ("+globalSearch.map(x=>x.startsWith('EXISTS')?x:"("+x+" LIKE '%'||?||'%')").join(" OR ")+"))","(? IS NULL OR f.release_year=?)","(?='' OR EXISTS(SELECT 1 FROM film_genres fg JOIN genres g ON g.id=fg.genre_id WHERE fg.film_id=f.id AND g.name=?))","(?='' OR f.dubbed_fa=?)","(?='' OR f.title_fa LIKE '%'||?||'%')","(?='' OR f.title_original LIKE '%'||?||'%')","(?='' OR COALESCE(d.name,'') LIKE '%'||?||'%')","(?='' OR EXISTS(SELECT 1 FROM film_actors fa JOIN actors a ON a.id=fa.actor_id WHERE fa.film_id=f.id AND a.name LIKE '%'||?||'%'))","(?='' OR COALESCE(f.country,'') LIKE '%'||?||'%')","(?='' OR COALESCE(f.synopsis,'') LIKE '%'||?||'%')","(?='' OR EXISTS(SELECT 1 FROM film_awards fa JOIN award_categories ac ON ac.id=fa.award_category_id JOIN awards aw ON aw.id=ac.award_id WHERE fa.film_id=f.id AND (aw.name LIKE '%'||?||'%' OR ac.name LIKE '%'||?||'%')))","(?='' OR EXISTS(SELECT 1 FROM film_links fl WHERE fl.film_id=f.id AND (fl.title LIKE '%'||?||'%' OR fl.quality LIKE '%'||?||'%' OR fl.url LIKE '%'||?||'%' OR fl.audio_type LIKE '%'||?||'%')))","(?='' OR COALESCE(f.imdb_url,'') LIKE '%'||?||'%')","(? IS NULL OR f.runtime_minutes>=?)","(? IS NULL OR f.runtime_minutes<=?)","(? IS NULL OR f.release_year>=?)","(? IS NULL OR f.release_year<=?)","(?='' OR f.imdb_rating>=?)","(?='' OR f.imdb_rating<=?)"].join(" AND ");
     const globalArgs=[q,...Array(10).fill(q),q,q,...Array(4).fill(q),...Array(3).fill(q),q];
     const args=[...globalArgs,year,year,genre,genre,dubbed,dubbed,adv.titleFa,adv.titleFa,adv.titleOriginal,adv.titleOriginal,adv.director,adv.director,adv.actor,adv.actor,adv.country,adv.country,adv.synopsis,adv.synopsis,adv.award,adv.award,adv.award,adv.link,adv.link,adv.link,adv.link,adv.link,adv.imdbUrl,adv.imdbUrl,adv.runtimeMin,adv.runtimeMin,adv.runtimeMax,adv.runtimeMax,adv.yearFrom,adv.yearFrom,adv.yearTo,adv.yearTo,adv.ratingMin,adv.ratingMin,adv.ratingMax,adv.ratingMax];
-    const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE "+where).bind(...args).first();
-    const {results=[]}=await env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?").bind(...args,pageSize,(page-1)*pageSize).all();
-    const items=await hydrateFilmList(env.DB,results);
+    const listQuery=env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?").bind(...args,pageSize,(page-1)*pageSize).all();
+    if(compactMode){
+      const {results=[]}=await listQuery;
+      return json({items:await hydrateFilmList(env.DB,results)});
+    }
+    const [count, listResult]=await Promise.all([
+      env.DB.prepare("SELECT COUNT(*) AS total FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE "+where).bind(...args).first(),
+      listQuery
+    ]);
+    const items=await hydrateFilmList(env.DB,listResult.results||[]);
     const filters=await getPublicFilmFilters(env.DB,url.origin);
     const total=Number(count?.total||0);
     return json({items,total,page,totalPages:Math.max(1,Math.ceil(total/pageSize)),pageSize,filters});
