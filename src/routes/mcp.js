@@ -108,8 +108,12 @@ async function handleRpc(message,env,auth) {
   if(method==="tools/call") {
     const params=message.params||{},name=params.name,args=params.arguments||{};
     if(!TOOL_DEFINITIONS.some(t=>t.name===name) || !toolAvailable(name,auth.scopes)) return rpcError(id,-32602,"Unknown tool or insufficient scope");
-    try { return rpc(id,await callTool(name,args,env,auth.scopes)); }
-    catch(error) { return rpc(id,{...textResult({error:error.message}),isError:true}); }
+    try {
+      const data=await callTool(name,args,env,auth.scopes);
+      return rpc(id,textResult(data));
+    } catch(error) {
+      return rpc(id,{...textResult({error:error.message}),isError:true});
+    }
   }
   return rpcError(id,-32601,"Method not found");
 }
