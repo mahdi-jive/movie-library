@@ -112,7 +112,7 @@ async function loadGuestRecommendation(){
  const host=$('#recommendation-result'),refresh=$('#recommendation-refresh');
  refresh.disabled=false;host.textContent='در حال انتخاب یک فیلم...';
  try{
-  const response=await fetch('/api/v1/films?page=1&pageSize=100&sort=imdb_rating_desc',{cache:'no-store'});
+  const response=await fetch('/api/v1/films?page=1&pageSize=50&sort=imdb_rating_desc&compact=1',{cache:'no-store'});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'دریافت پیشنهاد فیلم ناموفق بود.');
   const films=data.items||[];
