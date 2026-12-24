@@ -23,7 +23,7 @@ async function authenticatedUser(request,env) {
   const match=auth.match(/^Bearer\s+(mlv1_[A-Za-z0-9_-]+)$/i);
   if(!match) return null;
   const tokenHash=await hash(match[1]), now=Math.floor(Date.now()/1000);
-  const token=await env.DB.prepare("SELECT user_id FROM api_tokens WHERE token_hash=? AND revoked_at IS NULL AND expires_at>?").bind(tokenHash,now).first();
+  const token=await env.DB.prepare("SELECT user_id,scopes_json FROM api_tokens WHERE token_hash=? AND revoked_at IS NULL AND expires_at>?").bind(tokenHash,now).first();
   if(!token) return null;
   await env.DB.prepare("UPDATE api_tokens SET last_used_at=? WHERE token_hash=?").bind(now,tokenHash).run();
   const row=await env.DB.prepare("SELECT id,auth_provider,provider_user_id,email,display_name FROM users WHERE id=?").bind(token.user_id).first();
@@ -32,7 +32,9 @@ async function authenticatedUser(request,env) {
     env.DB.prepare("SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? ORDER BY r.name").bind(row.id).all(),
     env.DB.prepare("SELECT DISTINCT p.name FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=? ORDER BY p.name").bind(row.id).all()
   ]);
-  return {...row,roles:roles.results.map(x=>x.name),permissions:permissions.results.map(x=>x.name)};
+  let scopes=[];try{scopes=JSON.parse(token.scopes_json||"[]")}catch{}
+  const scopedPermissions=permissions.results.map(x=>x.name).filter(name=>scopes.includes(name));
+  return {...row,roles:roles.results.map(x=>x.name),permissions:scopedPermissions,tokenScopes:scopes};
 }
 const can=(user,permission)=>!!user && user.permissions.includes(permission);
 function cookieValue(request, name) {
