@@ -616,12 +616,35 @@ async function loadContentAutomation(){
 async function runContentAutomation(){
  const button=$('#run-content-automation'),status=$('#content-automation-status');
  if(!button)return;
- button.disabled=true;status.textContent='فرایند دستی شروع شد؛ در حال پردازش یک بسته از تصاویر و اطلاعات...';
+ button.disabled=true;
+ let batches=0,completed=0,notFound=0,failed=0,reviewed=0,pending=null,paused=false;
+ status.textContent='پردازش خودکار صف شروع شد؛ هر نوبت حداکثر ۱۰ فیلم بررسی می‌شود. این صفحه را باز نگه دارید.';
  try{
-  const result=await adminJson('/api/admin/content-automation/run',{method:'POST'});
-  status.textContent='این نوبت اجرا شد؛ '+fa(result.review.processed)+' فیلم بررسی شد، '+fa(result.images.completed||0)+' تصویر/فیلم تکمیل شد و '+fa(result.imageStatus?.pending||0)+' مورد همچنان در صف است.';
-  await Promise.all([loadContentAutomation(),loadQuality()]);
- }catch(e){status.textContent=e.message}
+  while(batches<25){
+   const result=await adminJson('/api/admin/content-automation/run',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({batchSize:10})});
+   batches++;
+   completed+=Number(result.images?.completed||0);
+   notFound+=Number(result.images?.not_found||0);
+   failed+=Number(result.images?.failed||0);
+   reviewed+=Number(result.review?.processed||0);
+   pending=Number(result.imageStatus?.pending??result.images?.remaining??0);
+   status.textContent='بسته '+fa(batches)+' اجرا شد · تصاویر موفق '+fa(completed)+' · بدون تطبیق '+fa(notFound)+' · ناموفق '+fa(failed)+' · باقی‌مانده در صف '+fa(pending);
+   if(pending===0)break;
+   if(Number(result.images?.processed||0)===0){paused=true;break;}
+   await new Promise(resolve=>setTimeout(resolve,800));
+  }
+  await loadQuality();
+  if(pending===0){
+   status.textContent='پردازش صف فعلی تمام شد. بسته‌ها: '+fa(batches)+' · بررسی محتوا: '+fa(reviewed)+' · تصاویر تکمیل‌شده: '+fa(completed)+' · بدون تطبیق TMDB: '+fa(notFound)+' · ناموفق: '+fa(failed)+'.';
+  }else if(paused){
+   status.textContent='پردازش موقتاً متوقف شد چون سرویس پاسخ قابل‌پردازش نداد. باقی‌مانده: '+fa(pending)+'؛ بعد از رفع محدودیت یا خطای موقت دوباره اجرا کنید.';
+  }else{
+   status.textContent='حد ایمنی اجرای این نوبت رسید. باقی‌مانده: '+fa(pending)+'؛ با اجرای دوباره، از ادامه صف پردازش می‌شود.';
+  }
+ }catch(e){
+  try{await loadContentAutomation()}catch{}
+  status.textContent='پردازش متوقف شد: '+e.message+' · برای ادامه، دوباره اجرا کنید.';
+ }
  finally{button.disabled=false}
 }
 $('#run-content-automation')?.addEventListener('click',runContentAutomation);
