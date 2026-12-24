@@ -28,8 +28,10 @@ async function authenticatedUser(request,env) {
   await env.DB.prepare("UPDATE api_tokens SET last_used_at=? WHERE token_hash=?").bind(now,tokenHash).run();
   const row=await env.DB.prepare("SELECT id,auth_provider,provider_user_id,email,display_name FROM users WHERE id=?").bind(token.user_id).first();
   if(!row) return null;
-  const roles=await env.DB.prepare("SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? ORDER BY r.name").bind(row.id).all();
-  const permissions=await env.DB.prepare("SELECT DISTINCT p.name FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=? ORDER BY p.name").bind(row.id).all();
+  const [roles, permissions] = await Promise.all([
+    env.DB.prepare("SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? ORDER BY r.name").bind(row.id).all(),
+    env.DB.prepare("SELECT DISTINCT p.name FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=? ORDER BY p.name").bind(row.id).all()
+  ]);
   return {...row,roles:roles.results.map(x=>x.name),permissions:permissions.results.map(x=>x.name)};
 }
 const can=(user,permission)=>!!user && user.permissions.includes(permission);
