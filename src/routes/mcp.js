@@ -21,7 +21,7 @@ const TOOL_DEFINITIONS = [
 
 function rpc(id, result) { return json({jsonrpc:"2.0",id,result}); }
 function rpcError(id, code, message) { return json({jsonrpc:"2.0",id,error:{code,message}}); }
-function textResult(data) { return {content:[{type:"text",text:JSON.stringify(data)}],structuredContent:data}; }
+function textResult(data) { return {content:[{type:"text",text:JSON.stringify(data)}]}; }
 function validInt(value,min,max) { return Number.isInteger(value)&&value>=min&&value<=max; }
 function toolAvailable(name,scopes) {
   const read=["get_content_overview","list_library_films","get_library_film","find_library_duplicates","search_movie_library"];
