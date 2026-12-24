@@ -1,4 +1,4 @@
-const REVIEW_SCHEMA_VERSION = 2;
+const REVIEW_SCHEMA_VERSION = 1;
 const DEFAULT_BATCH_SIZE = 25;
 
 async function fingerprint(value) {
