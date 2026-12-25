@@ -910,3 +910,5 @@ html { scroll-behavior: smooth; }
 .movie-card-actions button:hover{transform:translateY(-1px)}
 .movie-card-actions button:disabled{opacity:.6;cursor:wait}
 @media(max-width:600px){.movie-card-actions{top:22px;right:22px}.movie-card-actions .card-bookmark,.movie-card-actions .card-watched{width:36px;height:36px}}
+
+/* Production deploy trigger: watched action on movie cards. */
