@@ -302,12 +302,6 @@ async function loadFilmDetail(id){
   const detailArticle=$('#film-detail-content .detail-panel');
 
   if(detailArticle && (f.links||[]).length){
-   const player=document.createElement('section');
-   player.className='detail-section cinema-player';
-   player.dataset.filmPlayer=String(f.id);
-   player.innerHTML='<div class="player-heading"><div><h3>تماشای آنلاین</h3><p class="section-help">کیفیت دلخواهت را انتخاب کن؛ پخش مستقیم از سرور منبع انجام می‌شود.</p></div><span class="player-status" data-player-status>آماده پخش</span></div><div class="player-shell"><video class="movie-video" controls playsinline preload="metadata" poster="'+esc(images.find(x=>x.is_primary)?.url||images[0]?.url||'')+'"></video><div class="player-message" data-player-message>برای شروع، یکی از کیفیت‌ها را انتخاب کن.</div></div><p class="player-footnote">پخش مستقیم به فرمت فایل و پشتیبانی مرورگر بستگی دارد؛ اگر MKV در مرورگرت پخش نشد، از دکمه دریافت فایل استفاده کن.</p>';
-   const synopsisSection=Array.from(detailArticle.querySelectorAll('.detail-section')).find(section=>section.querySelector('h3')?.textContent?.trim()==='خلاصه داستان');
-   if(synopsisSection)synopsisSection.insertAdjacentElement('beforebegin',player);else detailArticle.append(player);
    const linksSection=Array.from(detailArticle.querySelectorAll('.detail-section')).find(section=>section.querySelector('h3')?.textContent?.trim()==='لینک‌های فیلم');
    const linksGrid=linksSection?.querySelector('.detail-links');
    if(linksGrid){
@@ -315,7 +309,7 @@ async function loadFilmDetail(id){
     linksGrid.innerHTML=f.links.map(link=>{
      const ext=(String(link.url||'').split('?')[0].split('.').pop()||'FILE').toUpperCase();
      const audio=link.audio_type==='dubbed'?'دوبله فارسی':'زبان اصلی';
-     return '<div class="quality-card"><div class="quality-info"><strong>'+esc(link.quality)+'</strong><span>'+esc(link.title)+'</span><div class="quality-tags"><span class="quality-tag">'+audio+'</span><span class="quality-tag">'+esc(ext)+'</span></div></div><div class="quality-actions"><button type="button" class="btn primary quality-play" data-play-url="'+esc(link.url)+'">▶ تماشا</button><a class="btn outline quality-download" href="'+esc(link.url)+'" target="_blank" rel="noopener">↓ دریافت فایل</a></div></div>';
+     return '<div class="quality-card"><div class="quality-info"><strong>'+esc(link.quality)+'</strong><span>'+esc(link.title)+'</span><div class="quality-tags"><span class="quality-tag">'+audio+'</span><span class="quality-tag">'+esc(ext)+'</span></div></div><div class="quality-actions"><a class="btn outline quality-download" href="'+esc(link.url)+'" target="_blank" rel="noopener">↓ دریافت فایل</a></div></div>';
     }).join('');
    }
   }
@@ -735,31 +729,6 @@ async function loadSharedCollection(slug){
  }catch(error){host.innerHTML='<div class="panel empty">'+esc(error.message)+'</div>'}
 }
 
-document.addEventListener('click',async event=>{
- const button=event.target.closest('[data-play-url]');
- if(!button)return;
- const section=button.closest('[data-film-player]'),video=section?.querySelector('.movie-video'),message=section?.querySelector('[data-player-message]'),status=section?.querySelector('[data-player-status]');
- if(!video||!section)return;
- section.querySelectorAll('.quality-play').forEach(item=>{item.classList.remove('is-selected');item.disabled=false;});
- button.classList.add('is-selected');button.disabled=true;
- if(message){message.hidden=false;message.textContent='در حال اتصال به منبع و آماده‌سازی پخش...';message.classList.remove('is-error');}
- if(status)status.textContent='در حال آماده‌سازی';
- video.onerror=()=>{
-  if(message){message.hidden=false;message.textContent='این فرمت در مرورگر فعلی قابل پخش نیست یا میزبان پاسخ نمی‌دهد. می‌توانی فایل را با دکمه «دریافت فایل» باز کنی.';message.classList.add('is-error');}
-  if(status)status.textContent='پخش ناموفق';
-  button.disabled=false;
- };
- video.oncanplay=()=>{
-  if(message)message.hidden=true;
-  if(status)status.textContent='آماده تماشا';
-  button.disabled=false;
- };
- video.src=button.dataset.playUrl;video.load();
- try{await video.play();}catch(error){
-  if(video.error){video.onerror();}
-  else{if(message){message.hidden=false;message.textContent='برای شروع پخش، دکمه Play داخل پلیر را بزن.';}if(status)status.textContent='آماده پخش';button.disabled=false;}
- }
-});
 
 async function start(){const shared=location.pathname.match(/^\/collections\/([A-Za-z0-9_-]{12,32})\/?$/);if(shared){await loadSharedCollection(shared[1]);return}const authError=new URLSearchParams(location.search).get('auth'),allowed=await refreshMe(),state=new URLSearchParams(location.search),adminView=allowed&&state.get('view')==='admin';setView(adminView);if(adminView){await loadAdmin();if(adminTabs.includes(state.get('tab'))){activateAdminTab(state.get('tab'),false)}}else{await loadPublic();await loadRecommendation();await loadMoodDiscovery();await loadMyWatchlist();await loadMyCollections()}if(authError){$('#login-error').textContent='ورود با GitHub ناموفق بود؛ دوباره تلاش کنید.';login.showModal();history.replaceState({},'',location.pathname)}}
 start();
