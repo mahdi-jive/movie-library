@@ -109,7 +109,6 @@ function renderRecommendation(film){
  $('#recommendation-seen').onclick=()=>saveRecommendationState(film.id,'seen');
  $('#recommendation-never').onclick=()=>saveRecommendationState(film.id,'never');
 }
-}
 async function loadGuestRecommendation(){
  const host=$('#recommendation-result');
  host.textContent='در حال انتخاب یک فیلم...';
