@@ -899,3 +899,14 @@ html { scroll-behavior: smooth; }
 .watchlist-favorite svg{width:17px;height:17px}
 .watchlist-favorite.is-favorite{color:#a87916;background:#fff8df;border-color:#e9cf82}
 #watchlist-favorite.is-favorite{color:#a87916;background:#fff8df;border-color:#e9cf82}
+
+
+/* Paired bookmark and watched actions on every movie card */
+.movie-card-actions{position:absolute;z-index:3;top:24px;right:24px;display:flex;align-items:center;gap:6px}
+.movie-card-actions .card-bookmark,.movie-card-actions .card-watched{position:static;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;border:1px solid rgb(255 255 255 / 75%);border-radius:11px;color:#34415b;background:rgb(255 255 255 / 94%);box-shadow:0 2px 9px rgb(15 23 42 / 20%);cursor:pointer;transition:background .16s ease,color .16s ease,transform .12s ease}
+.movie-card-actions .card-bookmark svg,.movie-card-actions .card-watched svg{width:19px;height:19px}
+.movie-card-actions .card-bookmark.is-saved{color:#fff;background:#4f5fd5;border-color:#4f5fd5}
+.movie-card-actions .card-watched.is-watched{color:#fff;background:#16865b;border-color:#16865b}
+.movie-card-actions button:hover{transform:translateY(-1px)}
+.movie-card-actions button:disabled{opacity:.6;cursor:wait}
+@media(max-width:600px){.movie-card-actions{top:22px;right:22px}.movie-card-actions .card-bookmark,.movie-card-actions .card-watched{width:36px;height:36px}}
