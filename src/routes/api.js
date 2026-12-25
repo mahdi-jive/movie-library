@@ -25,6 +25,15 @@ async function hydrateFilmList(db, films, includeLinks=false) {
 
 }
 
+async function invalidatePublicFilmFilters(origin) {
+  try {
+    if (typeof caches !== "undefined" && caches.default) {
+      const key = new Request(new URL("/__internal/cache/public-film-filters-v1", origin), { method: "GET" });
+      await caches.default.delete(key);
+    }
+  } catch {}
+}
+
 async function getPublicFilmFilters(db, origin) {
   let cache;
   let cacheKey;
@@ -49,7 +58,7 @@ async function getPublicFilmFilters(db, origin) {
   if (cache && cacheKey) {
     try {
       await cache.put(cacheKey, new Response(JSON.stringify(filters), {
-        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=0, s-maxage=300" }
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=0, s-maxage=21600" }
       }));
     } catch {}
   }
@@ -605,6 +614,7 @@ async function api(request, env, url) {
       await replaceFilmLinks(env.DB,id,links);
       await replaceFilmAwards(env.DB,id,awards);
       await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(id,"create").run();
+      await invalidatePublicFilmFilters(url.origin);
       return json({id},201);
     } catch(e) { return json({error:String(e).includes("UNIQUE")?"این فیلم قبلاً ثبت شده است.":"ثبت فیلم انجام نشد."},400); }
   }
@@ -633,13 +643,14 @@ async function api(request, env, url) {
       for(let i=0;i<actors.length;i++){const entityId=await resolveNamedId(env.DB,"actors",actors[i]);await env.DB.prepare("INSERT INTO film_actors(film_id,actor_id,position) VALUES(?,?,?)").bind(id,entityId,i+1).run();}
       if(links!==undefined)await replaceFilmLinks(env.DB,id,links);
       if(awards!==undefined)await replaceFilmAwards(env.DB,id,awards);
-      await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(id,"update").run();return json({ok:true,id});
+      await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(id,"update").run();await invalidatePublicFilmFilters(url.origin);return json({ok:true,id});
     }catch{return json({error:"ویرایش فیلم انجام نشد."},400)}
   }
   if(filmById && request.method==="DELETE"){
     if(!can(user,"films.delete"))return json({error:"مجوز حذف فیلم را ندارید."},403);
     const id=Number(filmById[1]),existing=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(id).first();if(!existing)return json({error:"فیلم پیدا نشد."},404);
     await env.DB.batch([env.DB.prepare("DELETE FROM film_genres WHERE film_id=?").bind(id),env.DB.prepare("DELETE FROM film_actors WHERE film_id=?").bind(id),env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(?,?)").bind(id,"delete"),env.DB.prepare("DELETE FROM films WHERE id=?").bind(id)]);
+    await invalidatePublicFilmFilters(url.origin);
     return json({ok:true});
   }
   return json({error:"مسیر پیدا نشد."},404);
