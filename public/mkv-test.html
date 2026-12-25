@@ -1,97 +1,84 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#10131b">
-<title>آزمایش پخش MKV | Movie Library</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10131b"><title>آزمایش پخش MKV | Movie Library</title>
 <style>
-:root{color-scheme:dark;font-family:Tahoma,Arial,sans-serif;background:#10131b;color:#edf0f7}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0,#202b40,#10131b 55%);min-height:100vh}
-main{width:min(920px,100%);margin:auto;padding:28px 18px 56px}
-header{margin-bottom:22px}h1{font-size:clamp(22px,4vw,32px);margin:0 0 9px}p{color:#aeb8c9;line-height:1.9;margin:6px 0}
-.panel{background:#1a2130;border:1px solid #303b50;border-radius:16px;padding:18px;margin:14px 0}
-label{display:block;color:#cbd5e5;font-size:13px;margin:0 0 8px}
-select,input{width:100%;background:#101724;color:#f4f6fb;border:1px solid #3b4961;border-radius:10px;padding:12px;font:inherit;direction:ltr;text-align:left}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
-button{border:0;border-radius:10px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer;background:#6c8cff;color:#071020}
-button.secondary{background:#2b384e;color:#edf0f7}
-.status{background:#101724;border-radius:10px;padding:12px;margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;color:#b9c6d9;font-size:13px}
-movi-player{display:block;width:100%;aspect-ratio:16/9;background:#05070b;border-radius:12px;overflow:hidden;margin-top:12px}
-.note{font-size:12px;color:#91a0b7}
-@media(max-width:600px){.grid{grid-template-columns:1fr}main{padding:20px 12px 40px}.panel{padding:14px}}
+:root{color-scheme:dark;font-family:Tahoma,Arial,sans-serif;background:#10131b;color:#edf0f7}*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% 0,#202b40,#10131b 55%);min-height:100vh}
+main{width:min(920px,100%);margin:auto;padding:24px 14px 50px}h1{font-size:26px;margin:0 0 8px}p{color:#aeb8c9;line-height:1.9}
+.panel{background:#1a2130;border:1px solid #303b50;border-radius:15px;padding:16px;margin:13px 0}
+label{display:block;color:#cbd5e5;font-size:13px;margin:0 0 8px}select,input{width:100%;background:#101724;color:#f4f6fb;border:1px solid #3b4961;border-radius:9px;padding:12px;font:inherit;direction:ltr;text-align:left}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:13px}
+button{border:0;border-radius:9px;padding:11px 15px;font:inherit;font-weight:bold;cursor:pointer;background:#7895ff;color:#081020}button.secondary{background:#344258;color:#fff}
+#status,#logs{background:#0d1420;border-radius:9px;padding:12px;margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;font-size:12px;direction:ltr;text-align:left}
+#logs{height:240px;overflow:auto;color:#c9d5e7}#status{color:#d9e2f2}
+movi-player{display:block;width:100%;min-height:220px;aspect-ratio:16/9;background:#05070b;border-radius:10px;margin-top:12px}
+small{color:#91a0b7;line-height:1.8}@media(max-width:600px){.grid{grid-template-columns:1fr}}
 </style>
-<script type="module" src="https://cdn.jsdelivr.net/npm/movi-player@0.4.1/dist/element.js"></script>
 </head>
-<body>
-<main>
-<header>
+<body><main>
 <h1>آزمایش پخش مستقیم MKV</h1>
-<p>این صفحه فقط برای آزمایش است؛ هیچ تغییری در پلیر اصلی یا اطلاعات فیلم‌ها ایجاد نمی‌کند. دو دامنه را جداگانه امتحان کن.</p>
-</header>
+<p>نسخه عیب‌یابی: تمام کلیک‌ها، خطاهای جاوااسکریپت، بارگذاری کتابخانه و رویدادهای پلیر در گزارش ثبت می‌شوند.</p>
 <section class="panel">
 <div class="grid">
-<div><label for="source">منبع فایل</label>
-<select id="source">
+<div><label for="source">منبع فایل</label><select id="source">
 <option value="https://peer.tct.149.cdnzo.com/morteza_movie/Batman.Begins.2005.720p.Farsi.Dubbed.mkv">peer.tct.149.cdnzo.com</option>
 <option value="https://msse-1.gooyaserver.com/se3/L4yHe3pO/se3/morteza_movie/Batman.Begins.2005.720p.Farsi.Dubbed.mkv">msse-1.gooyaserver.com</option>
 </select></div>
-<div><label for="custom">یا آدرس دلخواه (با https:// یا http://)</label>
-<input id="custom" placeholder="https://server.example/video.mkv"></div>
+<div><label for="custom">آدرس دلخواه</label><input id="custom" placeholder="https://..."></div>
 </div>
 <div class="actions">
-<button id="play">بارگذاری در پلیر</button>
-<button id="check" class="secondary">بررسی CORS و Range</button>
-<button id="reset" class="secondary">پاک‌کردن آدرس دلخواه</button>
+<button id="play">بارگذاری در پلیر</button><button id="check" class="secondary">تست CORS و Range</button>
+<button id="copy" class="secondary">کپی گزارش</button><button id="clear" class="secondary">پاک‌کردن گزارش</button>
 </div>
-<div id="status" class="status" aria-live="polite">آماده آزمایش. ابتدا یک منبع انتخاب کن.</div>
+<div id="status">وضعیت: صفحه آماده است.</div>
 </section>
 <section class="panel">
-<label>پلیر Movi-Player</label>
-<movi-player id="player" controls playsinline></movi-player>
-<p class="note">بار اول ممکن است موتور WebAssembly پلیر دانلود شود. پخش و رمزگشایی در مرورگر انجام می‌شود و فایل به سرور Movie Library منتقل نمی‌شود.</p>
+<strong>پلیر</strong><movi-player id="player" controls playsinline></movi-player>
+<small>اگر کتابخانه پلیر بارگذاری نشود، خطای دقیق آن در گزارش پایین نمایش داده می‌شود.</small>
 </section>
-<section class="panel">
-<strong>نکته سازگاری</strong>
-<p>برای پخش از دامنه دیگر، سرور فایل باید درخواست‌های Range و دسترسی CORS را مجاز کند. اگر این موارد مسدود باشند، پلیر بدون پراکسی یا تغییر تنظیمات سرور نمی‌تواند فایل را بخواند.</p>
-</section>
+<section class="panel"><strong>گزارش زنده</strong><div id="logs" aria-live="polite"></div></section>
 </main>
-<script type="module">
-const $ = id => document.getElementById(id);
-const status = $('status');
-const player = $('player');
-const selectedUrl = () => $('custom').value.trim() || $('source').value;
-const show = value => { status.textContent = value; };
-$('play').addEventListener('click', () => {
-  const url = selectedUrl();
-  try { const parsed = new URL(url); if (!['http:','https:'].includes(parsed.protocol)) throw new Error(); }
-  catch { show('آدرس معتبر نیست. آدرس را با https:// یا http:// وارد کن.'); return; }
-  player.setAttribute('src', url);
-  show('آدرس به پلیر داده شد. اگر پخش شروع نشد، بررسی CORS و Range را اجرا کن.\n' + url);
+<script>
+(function(){
+const $=id=>document.getElementById(id), logBox=$('logs'), status=$('status'), player=$('player');
+const log=(msg)=>{const line=new Date().toLocaleTimeString()+' | '+msg;logBox.textContent+=line+'\n';logBox.scrollTop=logBox.scrollHeight;};
+const setStatus=s=>{status.textContent=s;log('STATUS: '+s);};
+const url=()=>$('custom').value.trim()||$('source').value;
+window.addEventListener('error',e=>log('JS ERROR: '+(e.message||'unknown')+' @ '+(e.filename||'')+':'+(e.lineno||'')));
+window.addEventListener('unhandledrejection',e=>log('PROMISE REJECTION: '+String(e.reason&&e.reason.stack||e.reason)));
+window.addEventListener('DOMContentLoaded',()=>log('DOM آماده شد.'));
+log('اسکریپت اصلی اجرا شد. Custom element تعریف شده؟ '+(!!customElements.get('movi-player')));
+const lib=document.createElement('script');lib.type='module';lib.src='https://cdn.jsdelivr.net/npm/movi-player@0.4.1/dist/element.js';
+lib.onload=()=>log('درخواست بارگذاری کتابخانه Movi-Player کامل شد.');
+lib.onerror=e=>{log('LIBRARY LOAD ERROR: فایل element.js بارگذاری نشد؛ احتمالاً مسیر CDN/نسخه نادرست یا مسدودیت شبکه است.');setStatus('کتابخانه پلیر بارگذاری نشد؛ گزارش را بررسی کن.');};
+document.head.appendChild(lib);
+customElements.whenDefined('movi-player').then(()=>log('Custom element movi-player تعریف شد.')).catch(e=>log('تعریف custom element ناموفق: '+e));
+$('play').addEventListener('click',()=>{
+ log('کلیک روی بارگذاری ثبت شد.');
+ const src=url();try{const u=new URL(src);if(!/^https?:$/.test(u.protocol))throw Error('پروتکل نامعتبر');}catch(e){setStatus('آدرس معتبر نیست: '+e.message);return;}
+ log('منبع انتخاب‌شده: '+src);log('وضعیت custom element: '+(!!customElements.get('movi-player')));
+ player.setAttribute('src',src);log('ویژگی src روی عنصر پلیر تنظیم شد.');
+ if(typeof player.load==='function'){try{player.load();log('player.load() فراخوانی شد.')}catch(e){log('player.load() ERROR: '+e)}}
+ setStatus('آدرس به پلیر داده شد؛ منتظر رویدادهای پلیر هستیم.');
 });
-$('check').addEventListener('click', async () => {
-  const url = selectedUrl();
-  show('در حال ارسال درخواست آزمایشی یک‌بایتی (Range: bytes=0-0) ...');
-  try {
-    const response = await fetch(url, {method:'GET', headers:{Range:'bytes=0-0'}, mode:'cors'});
-    const headers = response.headers;
-    const details = [
-      'نتیجه درخواست: ' + response.status + ' ' + response.statusText,
-      'Content-Type: ' + (headers.get('content-type') || 'اعلام نشده'),
-      'Content-Range: ' + (headers.get('content-range') || 'اعلام نشده'),
-      'Accept-Ranges: ' + (headers.get('accept-ranges') || 'اعلام نشده'),
-      'Access-Control-Allow-Origin: ' + (headers.get('access-control-allow-origin') || 'در پاسخ قابل خواندن نیست'),
-      'WebCodecs: ' + (('VideoDecoder' in window) ? 'پشتیبانی می‌شود' : 'پشتیبانی نمی‌شود')
-    ];
-    show(details.join('\n') + (response.status === 206 ? '\n\nRange پاسخ داده شد؛ این نشانه خوبی برای seek است.' : '\n\nپاسخ 206 دریافت نشد؛ ممکن است سرور Range را پشتیبانی نکند.'));
-    try { await response.body?.cancel(); } catch {}
-  } catch (error) {
-    show('درخواست مرورگر ناموفق بود: ' + (error?.message || error) + '\n\nاین خطا معمولاً به CORS، گواهی HTTPS، DNS یا مسدود بودن دسترسی سرور مربوط است. خطای CORS به‌تنهایی ثابت نمی‌کند فایل از خود سرور قابل دریافت نیست؛ فقط دسترسی مرورگر از این صفحه را محدود می‌کند.');
-  }
+$('check').addEventListener('click',async()=>{
+ log('کلیک تست CORS/Range؛ شروع درخواست bytes=0-0');
+ const src=url();setStatus('در حال بررسی سرور فایل...');
+ try{
+  const res=await fetch(src,{headers:{Range:'bytes=0-0'},mode:'cors'});
+  log('HTTP '+res.status+' '+res.statusText);
+  for(const h of ['content-type','content-length','content-range','accept-ranges','access-control-allow-origin'])log(h+': '+(res.headers.get(h)||'(قابل خواندن نیست/وجود ندارد)'));
+  log('WebCodecs VideoDecoder: '+('VideoDecoder'in window));
+  setStatus('پاسخ سرور: HTTP '+res.status+'؛ جزئیات در گزارش ثبت شد.');
+  try{await res.body.cancel()}catch(e){}
+ }catch(e){log('FETCH FAILED: '+(e.stack||e));setStatus('درخواست مرورگر ناموفق شد: '+e.message+'؛ گزارش را ببین.');}
 });
-$('reset').addEventListener('click', () => { $('custom').value=''; show('آدرس دلخواه پاک شد.'); });
-player.addEventListener('error', e => show('پلیر خطا گزارش کرد. جزئیات را در کنسول مرورگر می‌توان بررسی کرد.\n' + (e?.detail?.message || 'خطای عمومی پخش')));
-player.addEventListener('loadedmetadata', () => show('متادیتای ویدئو بارگذاری شد؛ اگر تصویر یا صدا شروع شد، پخش موفق است.'));
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(logBox.textContent);setStatus('گزارش کپی شد.')}catch(e){setStatus('کپی خودکار نشد؛ متن گزارش را انتخاب و کپی کن.')}});
+$('clear').addEventListener('click',()=>{logBox.textContent='';log('گزارش پاک شد.')});
+['error','loadedmetadata','loadeddata','canplay','canplaythrough','playing','waiting','stalled','abort','emptied','loadstart','progress','durationchange'].forEach(ev=>player.addEventListener(ev,e=>log('PLAYER EVENT: '+ev+(e.detail?' | '+JSON.stringify(e.detail):''))));
+log('پلیر listenerها نصب شدند.');
+})();
 </script>
-</body>
-</html>
+</body></html>
