@@ -864,6 +864,8 @@ html { scroll-behavior: smooth; }
   width:100%;
   margin-top:14px;
 }
+#recommendation-panel .recommendation-actions>.recommendation-icon-action{flex:0 0 42px;display:inline-flex;align-items:center;justify-content:center}
+#recommendation-panel .recommendation-actions>.recommendation-icon-action svg{width:20px;height:20px;stroke:currentColor;stroke-width:2}
 #recommendation-panel .recommendation-actions>.recommendation-icon-action{
   flex:0 0 40px;
   width:40px;
