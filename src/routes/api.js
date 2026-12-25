@@ -134,6 +134,54 @@ async function api(request, env, url) {
     const out=await hydrateFilmList(env.DB,results,Boolean(viewer));
     return json(out);
   }
+
+  const filmStreamPath=url.pathname.match(/^\/api\/v1\/films\/(\d+)\/stream\/(\d+)$/);
+  if(filmStreamPath && ["GET","HEAD"].includes(request.method)){
+    const viewer=await authenticatedUser(request,env);
+    if(!viewer)return json({error:"برای پخش آنلاین وارد حساب کاربری شوید."},401);
+    const filmId=Number(filmStreamPath[1]),linkId=Number(filmStreamPath[2]);
+    if(!Number.isSafeInteger(filmId)||!Number.isSafeInteger(linkId))return json({error:"شناسه لینک معتبر نیست."},400);
+    const link=await env.DB.prepare("SELECT url,title FROM film_links WHERE id=? AND film_id=?").bind(linkId,filmId).first();
+    if(!link)return json({error:"لینک پخش پیدا نشد."},404);
+    const isSafeTarget=value=>{
+      const host=value.hostname.toLowerCase();
+      return ["http:","https:"].includes(value.protocol)&&!value.username&&!value.password&&!!host&&
+        !["localhost","::1"].includes(host)&&!host.endsWith(".local")&&!host.endsWith(".localhost")&&
+        !/^(?:10\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host);
+    };
+    let target;
+    try{target=new URL(link.url);if(!isSafeTarget(target))throw new Error("invalid");}
+    catch{return json({error:"نشانی منبع پخش معتبر نیست."},400);}
+    const upstreamHeaders=new Headers();
+    const range=request.headers.get("Range");
+    if(range&&/^bytes=\d*-\d*$/.test(range))upstreamHeaders.set("Range",range);
+    let upstream=null;
+    try{
+      for(let hop=0;hop<=4;hop++){
+        upstream=await fetch(target.toString(),{method:request.method,headers:upstreamHeaders,redirect:"manual"});
+        if(![301,302,303,307,308].includes(upstream.status))break;
+        const location=upstream.headers.get("location");
+        if(!location||hop===4)return json({error:"تعداد انتقال‌های سرور میزبان بیش از حد مجاز است."},502);
+        const next=new URL(location,target);
+        if(!isSafeTarget(next))return json({error:"نشانی انتقال سرور میزبان معتبر نیست."},502);
+        target=next;
+      }
+    }catch{return json({error:"ارتباط با سرور میزبان فایل برقرار نشد."},502);}
+    if(!upstream||![200,206,416].includes(upstream.status))return json({error:"سرور میزبان فایل در حال حاضر پاسخ مناسبی نمی‌دهد."},502);
+    const responseHeaders=new Headers();
+    for(const name of ["content-type","content-length","content-range","accept-ranges","etag","last-modified"]){
+      const value=upstream.headers.get(name);
+      if(value)responseHeaders.set(name,value);
+    }
+    if(!responseHeaders.has("content-type")){
+      const ext=target.pathname.split(".").pop().toLowerCase();
+      responseHeaders.set("content-type",({mp4:"video/mp4",webm:"video/webm",mkv:"video/x-matroska",mov:"video/quicktime",m4v:"video/mp4"}[ext]||"application/octet-stream"));
+    }
+    responseHeaders.set("content-disposition","inline; filename*=UTF-8''"+encodeURIComponent(target.pathname.split("/").pop()||"movie"));
+    responseHeaders.set("cache-control","private, no-store");
+    responseHeaders.set("x-content-type-options","nosniff");
+    return new Response(request.method==="HEAD"?null:upstream.body,{status:upstream.status,headers:responseHeaders});
+  }
   const filmById=url.pathname.match(/^\/api\/(?:v1\/)?films\/(\d+)$/);
   if(filmById && request.method==="GET"){
     const id=Number(filmById[1]), f=await env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id WHERE f.id=?").bind(id).first();

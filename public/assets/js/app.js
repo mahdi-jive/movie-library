@@ -300,6 +300,26 @@ async function loadFilmDetail(id){
   const dub=f.dubbed_fa==='yes'?'دوبله فارسی دارد':f.dubbed_fa==='no'?'دوبله فارسی ندارد':'وضعیت دوبله نامشخص';
   $('#film-detail-content').innerHTML='<article class="panel detail-panel"><div class="detail-header"><div><h2 class="detail-title">'+esc(f.title_fa)+'</h2><div class="original">'+esc(f.title_original)+' · '+yearBadge(f.release_year)+'</div><div class="detail-meta"><span>★ IMDb '+Number(f.imdb_rating).toFixed(1)+'/10</span><span>'+esc(f.director||'کارگردان نامشخص')+'</span><span>'+esc(dub)+'</span><span>'+esc(f.country||'کشور نامشخص')+'</span></div><div class="tags">'+(f.genres||[]).map(g=>'<span class="tag">'+esc(g)+'</span>').join('')+'</div><div class="detail-section"><h3>بازیگران</h3><div class="detail-copy">'+esc((f.actors||[]).join('، ')||'اطلاعاتی ثبت نشده است')+'</div></div></div>'+(images.length?'<div class="detail-gallery">'+images.map(x=>'<img loading="lazy" src="'+esc(x.url)+'" alt="'+esc(x.alt_text||f.title_fa)+'">').join('')+'</div>':'')+'</div><section class="detail-section"><h3>خلاصه داستان</h3><div class="detail-copy">'+esc(f.synopsis||'خلاصه داستانی ثبت نشده است.')+'</div></section><section class="detail-section"><h3>جوایز</h3><div class="award-list">'+(awards.length?awards.map(a=>'<div class="award-item"><strong>'+esc(a.name)+' · '+yearBadge(a.year)+'</strong>'+(a.category?'<span class="subline">'+esc(a.category)+'</span>':'')+'</div>').join(''):'<div class="detail-copy">جایزه‌ای ثبت نشده است.</div>')+'</div></section><section class="detail-section"><h3>لینک‌های فیلم</h3><div class="detail-links">'+((f.links||[]).length?f.links.map(l=>'<a class="detail-link" href="'+esc(l.url)+'" target="_blank" rel="noopener">'+esc(l.title)+' · '+esc(l.quality)+' · '+(l.audio_type==='dubbed'?'دوبله':'زبان اصلی')+'</a>').join(''):'<div class="detail-copy">لینکی ثبت نشده است.</div>')+'</div></section><section class="detail-section"><h3>امتیاز کاربران</h3><div class="feedback-summary"><strong>★ '+(f.userRating?.average??'—')+'/10</strong><span>'+fa(f.userRating?.count||0)+' رأی ثبت‌شده</span></div>'+(me?.authenticated?'<div class="feedback-form"><label>امتیاز شما <select id="user-film-rating" class="field">'+Array.from({length:10},(_,i)=>'<option value="'+(i+1)+'" '+(Number(f.userRating?.mine)===(i+1)?'selected':'')+'>'+(i+1)+'/10</option>').join('')+'</select></label><button id="submit-film-rating" class="btn primary" type="button">ثبت امتیاز</button></div>':'<p class="section-help">برای ثبت امتیاز با حساب GitHub وارد شوید.</p>')+'<p id="rating-status" class="section-help"></p></section><section class="detail-section"><h3>نظرات کاربران</h3><div class="comment-list">'+((f.comments||[]).length?f.comments.map(c=>'<div class="comment-item"><strong>'+esc(c.display_name||'کاربر')+'</strong><time>'+esc(c.created_at)+'</time><p>'+esc(c.body)+'</p></div>').join(''):'<p class="detail-copy">هنوز نظری برای این فیلم ثبت نشده است.</p>')+'</div>'+(me?.authenticated?'<form id="public-comment-form" class="comment-form"><label for="public-comment-body">نظر شما</label><textarea id="public-comment-body" class="field" rows="4" maxlength="2000" minlength="3" required placeholder="نظر خود را درباره فیلم بنویسید..."></textarea><button class="btn primary" type="submit">ارسال نظر</button><span id="comment-status" class="section-help">نظر شما پس از تأیید مدیر نمایش داده می‌شود.</span></form>':'<p class="section-help">برای ثبت نظر با حساب GitHub وارد شوید.</p>')+'</section></article>';
   const detailArticle=$('#film-detail-content .detail-panel');
+
+  if(detailArticle && (f.links||[]).length){
+   const player=document.createElement('section');
+   player.className='detail-section cinema-player';
+   player.dataset.filmPlayer=String(f.id);
+   player.innerHTML='<div class="player-heading"><div><h3>تماشای آنلاین</h3><p class="section-help">کیفیت دلخواهت را انتخاب کن؛ پخش از مسیر امن و مخصوص اعضا انجام می‌شود.</p></div><span class="player-status" data-player-status>آماده پخش</span></div><div class="player-shell"><video class="movie-video" controls playsinline preload="metadata" poster="'+esc(images.find(x=>x.is_primary)?.url||images[0]?.url||'')+'"></video><div class="player-message" data-player-message>برای شروع، یکی از کیفیت‌ها را انتخاب کن.</div></div><p class="player-footnote">پخش مستقیم به فرمت فایل و پشتیبانی مرورگر بستگی دارد؛ اگر MKV در مرورگرت پخش نشد، از دکمه دریافت فایل استفاده کن.</p>';
+   const synopsisSection=Array.from(detailArticle.querySelectorAll('.detail-section')).find(section=>section.querySelector('h3')?.textContent?.trim()==='خلاصه داستان');
+   if(synopsisSection)synopsisSection.insertAdjacentElement('beforebegin',player);else detailArticle.append(player);
+   const linksSection=Array.from(detailArticle.querySelectorAll('.detail-section')).find(section=>section.querySelector('h3')?.textContent?.trim()==='لینک‌های فیلم');
+   const linksGrid=linksSection?.querySelector('.detail-links');
+   if(linksGrid){
+    linksGrid.classList.add('quality-options');
+    linksGrid.innerHTML=f.links.map(link=>{
+     const ext=(String(link.url||'').split('?')[0].split('.').pop()||'FILE').toUpperCase();
+     const audio=link.audio_type==='dubbed'?'دوبله فارسی':'زبان اصلی';
+     return '<div class="quality-card"><div class="quality-info"><strong>'+esc(link.quality)+'</strong><span>'+esc(link.title)+'</span><div class="quality-tags"><span class="quality-tag">'+audio+'</span><span class="quality-tag">'+esc(ext)+'</span></div></div><div class="quality-actions"><button type="button" class="btn primary quality-play" data-play-url="/api/v1/films/'+f.id+'/stream/'+link.id+'">▶ تماشا</button><a class="btn outline quality-download" href="'+esc(link.url)+'" target="_blank" rel="noopener">↓ دریافت فایل</a></div></div>';
+    }).join('');
+   }
+  }
+
   if(detailArticle){
    const dnaFacts=[];
    const addDnaFact=(label,value)=>{if(value!==undefined&&value!==null&&String(value).trim()!=='')dnaFacts.push({label,value:String(value)})};
@@ -714,5 +734,32 @@ async function loadSharedCollection(slug){
   host.innerHTML=(c.films||[]).map(f=>'<article class="panel movie-card">'+renderMovieCardActions(f)+(f.primary_image_url?'<img class="movie-poster" loading="lazy" src="'+esc(f.primary_image_url)+'" alt="'+esc(f.title_fa)+'">':'')+'<h3>'+esc(f.title_fa)+'</h3><p>'+esc(f.title_original)+'</p><div class="meta">'+fa(f.release_year)+' · IMDb '+esc(f.imdb_rating??'—')+'</div><p class="section-help">'+esc((f.genres||[]).join('، '))+'</p><a class="btn light" href="/?film='+encodeURIComponent(f.id)+'">جزئیات فیلم</a></article>').join('')||'<div class="panel empty">هنوز فیلمی به این مجموعه اضافه نشده است.</div>';
  }catch(error){host.innerHTML='<div class="panel empty">'+esc(error.message)+'</div>'}
 }
+
+document.addEventListener('click',async event=>{
+ const button=event.target.closest('[data-play-url]');
+ if(!button)return;
+ const section=button.closest('[data-film-player]'),video=section?.querySelector('.movie-video'),message=section?.querySelector('[data-player-message]'),status=section?.querySelector('[data-player-status]');
+ if(!video||!section)return;
+ section.querySelectorAll('.quality-play').forEach(item=>{item.classList.remove('is-selected');item.disabled=false;});
+ button.classList.add('is-selected');button.disabled=true;
+ if(message){message.hidden=false;message.textContent='در حال اتصال به منبع و آماده‌سازی پخش...';message.classList.remove('is-error');}
+ if(status)status.textContent='در حال آماده‌سازی';
+ video.onerror=()=>{
+  if(message){message.hidden=false;message.textContent='این فرمت در مرورگر فعلی قابل پخش نیست یا میزبان پاسخ نمی‌دهد. می‌توانی فایل را با دکمه «دریافت فایل» باز کنی.';message.classList.add('is-error');}
+  if(status)status.textContent='پخش ناموفق';
+  button.disabled=false;
+ };
+ video.oncanplay=()=>{
+  if(message)message.hidden=true;
+  if(status)status.textContent='آماده تماشا';
+  button.disabled=false;
+ };
+ video.src=button.dataset.playUrl;video.load();
+ try{await video.play();}catch(error){
+  if(video.error){video.onerror();}
+  else{if(message){message.hidden=false;message.textContent='برای شروع پخش، دکمه Play داخل پلیر را بزن.';}if(status)status.textContent='آماده پخش';button.disabled=false;}
+ }
+});
+
 async function start(){const shared=location.pathname.match(/^\/collections\/([A-Za-z0-9_-]{12,32})\/?$/);if(shared){await loadSharedCollection(shared[1]);return}const authError=new URLSearchParams(location.search).get('auth'),allowed=await refreshMe(),state=new URLSearchParams(location.search),adminView=allowed&&state.get('view')==='admin';setView(adminView);if(adminView){await loadAdmin();if(adminTabs.includes(state.get('tab'))){activateAdminTab(state.get('tab'),false)}}else{await loadPublic();await loadRecommendation();await loadMoodDiscovery();await loadMyWatchlist();await loadMyCollections()}if(authError){$('#login-error').textContent='ورود با GitHub ناموفق بود؛ دوباره تلاش کنید.';login.showModal();history.replaceState({},'',location.pathname)}}
 start();
