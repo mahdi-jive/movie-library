@@ -823,9 +823,17 @@ html { scroll-behavior: smooth; }
 #recommendation-panel .recommendation-fact{color:var(--ui-muted)}
 #recommendation-panel .recommendation-copy{grid-column:2;min-width:0}
 #recommendation-panel .recommendation-synopsis{
-  margin:0;
+  margin:8px 0 0;
   line-height:2.1;
   white-space:pre-line;
+  overflow-wrap:anywhere;
+}
+#recommendation-panel .recommendation-copy .recommendation-meta{
+  margin:12px 0 0;
+  color:var(--ui-text);
+  font-size:12px;
+  font-weight:800;
+  line-height:1.9;
   overflow-wrap:anywhere;
 }
 #recommendation-panel .recommendation-title{
@@ -851,7 +859,9 @@ html { scroll-behavior: smooth; }
 #recommendation-panel .recommendation-actions{
   display:flex;
   align-items:center;
+  justify-content:space-between;
   gap:10px;
+  width:100%;
   margin-top:14px;
 }
 #recommendation-panel .recommendation-actions>.recommendation-icon-action{
@@ -863,7 +873,8 @@ html { scroll-behavior: smooth; }
   padding:0;
   border-radius:11px;
 }
-#recommendation-panel .recommendation-actions>.recommendation-icon-action svg{width:18px;height:18px}
+#recommendation-panel .recommendation-actions>.recommendation-icon-action svg{width:20px;height:20px}
+#recommendation-panel .recommendation-button-icon{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 #recommendation-panel .recommendation-detail-link,
 #recommendation-panel .recommendation-detail-link:visited{color:inherit;text-decoration:none}
 @media(max-width:600px){
@@ -872,7 +883,7 @@ html { scroll-behavior: smooth; }
   #recommendation-panel .recommendation-copy{min-width:0}
   #recommendation-panel .recommendation-poster{width:100%;max-width:105px;margin-bottom:8px}
   #recommendation-panel .recommendation-info{font-size:10px;line-height:1.7}
-  #recommendation-panel .recommendation-title{gap:5px;margin-top:12px}
+  #recommendation-panel .recommendation-title{gap:5px;margin-top:0}
   #recommendation-panel .recommendation-title strong{font-size:14px}
   #recommendation-panel .recommendation-title a span{font-size:10px}
   #recommendation-panel .recommendation-actions{margin-top:12px;gap:9px}
