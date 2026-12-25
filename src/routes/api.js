@@ -177,7 +177,7 @@ async function api(request, env, url) {
       const ext=target.pathname.split(".").pop().toLowerCase();
       responseHeaders.set("content-type",({mp4:"video/mp4",webm:"video/webm",mkv:"video/x-matroska",mov:"video/quicktime",m4v:"video/mp4"}[ext]||"application/octet-stream"));
     }
-    const disposition=url.searchParams.get("download")==="1"?"attachment":"inline";
+    // Member downloads stay on this HTTPS proxy; inline mode is reserved for the video player.\n    const disposition=url.searchParams.get("download")==="1"?"attachment":"inline";
     responseHeaders.set("content-disposition",disposition+"; filename*=UTF-8''"+encodeURIComponent(target.pathname.split("/").pop()||"movie"));
     responseHeaders.set("cache-control","private, no-store");
     responseHeaders.set("x-content-type-options","nosniff");
