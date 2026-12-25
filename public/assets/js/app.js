@@ -171,7 +171,7 @@ async function loadPublic(){
 }
 function renderPublic(data){
  $('#public-count').textContent=fa(data.total)+' فیلم';
- $('#public-total-count').textContent='مجموع فیلم‌ها: '+fa(data.total);$('#public-page-info').textContent='صفحه '+fa(data.page)+' از '+fa(data.totalPages)+' · '+fa(data.items.length)+' فیلم در این صفحه';
+ $('#public-page-info').textContent='مجموع فیلم‌ها: '+fa(data.total)+' · صفحه '+fa(data.page)+' از '+fa(data.totalPages)+' · '+fa(data.items.length)+' فیلم در این صفحه';
  $('#public-page-go').value=String(data.page);$('#public-page-go').max=String(data.totalPages);
  $('#public-prev').disabled=data.page<=1;$('#public-next').disabled=data.page>=data.totalPages;
  applyPublicDisplayMode();
