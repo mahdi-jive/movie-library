@@ -306,8 +306,8 @@ async function loadFilmDetail(id){
    player.className='detail-section cinema-player';
    player.dataset.filmPlayer=String(f.id);
    player.innerHTML='<div class="player-heading"><div><h3>تماشای آنلاین</h3><p class="section-help">کیفیت دلخواهت را انتخاب کن؛ پخش از مسیر امن و مخصوص اعضا انجام می‌شود.</p></div><span class="player-status" data-player-status>آماده پخش</span></div><div class="player-shell"><video class="movie-video" controls playsinline preload="metadata" poster="'+esc(images.find(x=>x.is_primary)?.url||images[0]?.url||'')+'"></video><div class="player-message" data-player-message>برای شروع، یکی از کیفیت‌ها را انتخاب کن.</div></div><p class="player-footnote">پخش مستقیم به فرمت فایل و پشتیبانی مرورگر بستگی دارد؛ اگر MKV در مرورگرت پخش نشد، از دکمه دریافت فایل استفاده کن.</p>';
-   const firstSection=detailArticle.querySelector('.detail-section');
-   if(firstSection)firstSection.insertAdjacentElement('beforebegin',player);
+   const synopsisSection=Array.from(detailArticle.querySelectorAll('.detail-section')).find(section=>section.querySelector('h3')?.textContent?.trim()==='خلاصه داستان');
+   if(synopsisSection)synopsisSection.insertAdjacentElement('beforebegin',player);else detailArticle.append(player);
    const linksSection=Array.from(detailArticle.querySelectorAll('.detail-section')).find(section=>section.querySelector('h3')?.textContent?.trim()==='لینک‌های فیلم');
    const linksGrid=linksSection?.querySelector('.detail-links');
    if(linksGrid){
