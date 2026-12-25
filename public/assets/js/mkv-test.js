@@ -1,5 +1,6 @@
 (function(){
 'use strict';
+if(typeof document==='undefined') return;
 const $=id=>document.getElementById(id);
 const logBox=$('logs'), status=$('status'), player=$('player');
 const log=msg=>{const line=new Date().toLocaleTimeString()+' | '+msg;if(logBox){logBox.textContent+=line+'\n';logBox.scrollTop=logBox.scrollHeight;}};
