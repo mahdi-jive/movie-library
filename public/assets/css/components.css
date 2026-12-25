@@ -892,3 +892,10 @@ html { scroll-behavior: smooth; }
 }
 
 /* Keep recommendation controls evenly anchored to both edges of the description column. */
+
+
+/* Favorite marker is available only for films already marked as watched. */
+.watchlist-favorite{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:38px;padding:7px 10px;border:1px solid var(--ui-border);border-radius:10px;background:var(--ui-surface-soft);color:var(--ui-muted);font:inherit;font-size:12px;cursor:pointer}
+.watchlist-favorite svg{width:17px;height:17px}
+.watchlist-favorite.is-favorite{color:#a87916;background:#fff8df;border-color:#e9cf82}
+#watchlist-favorite.is-favorite{color:#a87916;background:#fff8df;border-color:#e9cf82}
