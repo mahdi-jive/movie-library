@@ -163,7 +163,7 @@ async function api(request, env, url) {
   if(url.pathname==="/api/watchlist" && request.method==="GET"){
     if(!user)return json({error:"برای مشاهده فهرست شخصی وارد حساب کاربری شوید."},401);
     const rows=await env.DB.prepare(`
-      SELECT f.*,d.name AS director,w.status AS watchlist_status,w.created_at AS added_at,w.updated_at AS status_updated_at
+      SELECT f.*,d.name AS director,w.status AS watchlist_status,w.is_favorite AS watchlist_favorite,w.created_at AS added_at,w.updated_at AS status_updated_at
       FROM user_watchlist w JOIN films f ON f.id=w.film_id
       LEFT JOIN directors d ON d.id=f.director_id
       WHERE w.user_id=?
@@ -180,8 +180,8 @@ async function api(request, env, url) {
     const film=await env.DB.prepare("SELECT id FROM films WHERE id=?").bind(filmId).first();
     if(!film)return json({error:"فیلم پیدا نشد."},404);
     if(request.method==="GET"){
-      const saved=await env.DB.prepare("SELECT status,created_at,updated_at FROM user_watchlist WHERE user_id=? AND film_id=?").bind(user.id,filmId).first();
-      return json({saved:!!saved,status:saved?.status||null,added_at:saved?.created_at||null,updated_at:saved?.updated_at||null});
+      const saved=await env.DB.prepare("SELECT status,is_favorite,created_at,updated_at FROM user_watchlist WHERE user_id=? AND film_id=?").bind(user.id,filmId).first();
+      return json({saved:!!saved,status:saved?.status||null,is_favorite:!!saved?.is_favorite,added_at:saved?.created_at||null,updated_at:saved?.updated_at||null});
     }
     if(request.method==="DELETE"){
       await env.DB.prepare("DELETE FROM user_watchlist WHERE user_id=? AND film_id=?").bind(user.id,filmId).run();
@@ -189,12 +189,29 @@ async function api(request, env, url) {
       return json({ok:true,saved:false});
     }
     const body=await request.json().catch(()=>null);
-    const status=body?.status||"planned";
-    if(!["planned","watched","never"].includes(status))return json({error:"وضعیت فیلم معتبر نیست."},400);
-    await env.DB.prepare(`
-      INSERT INTO user_watchlist(user_id,film_id,status) VALUES(?,?,?)
-      ON CONFLICT(user_id,film_id) DO UPDATE SET status=excluded.status,updated_at=CURRENT_TIMESTAMP
-    `).bind(user.id,filmId,status).run();
+    const status=body?.status;
+    const favorite=body?.is_favorite;
+    if(status!==undefined && !["planned","watched","never"].includes(status))return json({error:"وضعیت فیلم معتبر نیست."},400);
+    if(favorite!==undefined && typeof favorite!=="boolean")return json({error:"وضعیت علاقه‌مندی معتبر نیست."},400);
+    if(favorite===true && status!=="watched"){
+      const current=await env.DB.prepare("SELECT status FROM user_watchlist WHERE user_id=? AND film_id=?").bind(user.id,filmId).first();
+      if((status||current?.status)!=="watched")return json({error:"فقط فیلم‌های تماشا‌شده را می‌توان مورد علاقه قرار داد."},400);
+    }
+    if(status!==undefined){
+      await env.DB.prepare(`
+        INSERT INTO user_watchlist(user_id,film_id,status,is_favorite) VALUES(?,?,?,?)
+        ON CONFLICT(user_id,film_id) DO UPDATE SET
+          status=excluded.status,
+          is_favorite=CASE WHEN excluded.status='watched' THEN user_watchlist.is_favorite ELSE 0 END,
+          updated_at=CURRENT_TIMESTAMP
+      `).bind(user.id,filmId,status,0).run();
+    }
+    if(favorite!==undefined){
+      await env.DB.prepare("UPDATE user_watchlist SET is_favorite=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND film_id=? AND status='watched'").bind(favorite?1:0,user.id,filmId).run();
+      const saved=await env.DB.prepare("SELECT status,is_favorite FROM user_watchlist WHERE user_id=? AND film_id=?").bind(user.id,filmId).first();
+      if(!saved || saved.status!=="watched")return json({error:"ابتدا وضعیت فیلم را «تماشا کرده‌ام» انتخاب کن."},400);
+    }
+    if(status===undefined && favorite===undefined)return json({error:"هیچ تغییری ارسال نشده است."},400);
     if(status==="never"){
       await env.DB.prepare("INSERT INTO user_film_recommendation_states(user_id,film_id,state) VALUES(?,?,'never') ON CONFLICT(user_id,film_id) DO UPDATE SET state='never',updated_at=CURRENT_TIMESTAMP").bind(user.id,filmId).run();
     }else{
@@ -295,15 +312,18 @@ async function api(request, env, url) {
         SELECT candidate_films.*,
           (
             SELECT COALESCE(SUM(
-              (CASE WHEN seed.director_id IS NOT NULL AND seed.director_id=candidate_films.director_id THEN 4 ELSE 0 END)
+              ((CASE WHEN seed.director_id IS NOT NULL AND seed.director_id=candidate_films.director_id THEN 4 ELSE 0 END)
               + (SELECT COUNT(*) FROM film_genres candidate_genre
                  JOIN film_genres seed_genre ON seed_genre.genre_id=candidate_genre.genre_id
                  WHERE candidate_genre.film_id=candidate_films.id AND seed_genre.film_id=seed.id)*3
               + (SELECT COUNT(*) FROM film_actors candidate_actor
                  JOIN film_actors seed_actor ON seed_actor.actor_id=candidate_actor.actor_id
-                 WHERE candidate_actor.film_id=candidate_films.id AND seed_actor.film_id=seed.id)*2
+                 WHERE candidate_actor.film_id=candidate_films.id AND seed_actor.film_id=seed.id)*2)
+              * CASE WHEN seed_watchlist.is_favorite=1 THEN 1.5 ELSE 1 END
             ),0)
             FROM films seed
+            LEFT JOIN user_watchlist seed_watchlist
+              ON seed_watchlist.user_id=? AND seed_watchlist.film_id=seed.id AND seed_watchlist.status='watched'
             WHERE seed.id IN (
               SELECT film_id FROM film_ratings WHERE user_id=? AND rating>=7
               UNION
@@ -318,7 +338,7 @@ async function api(request, env, url) {
         CASE WHEN taste_score>0 THEN imdb_rating ELSE 0 END DESC,
         RANDOM()
       LIMIT 1
-    `).bind(user.id,user.id,user.id,excludeId,excludeId,user.id,user.id).first();
+    `).bind(user.id,user.id,user.id,excludeId,excludeId,user.id,user.id,user.id).first();
     if(!film)return json({film:null,message:"فعلاً فیلم تازه‌ای برای پیشنهاد باقی نمانده است."});
     await env.DB.prepare(`
       INSERT INTO user_film_recommendation_history(user_id,film_id,last_shown_at,shown_count)
