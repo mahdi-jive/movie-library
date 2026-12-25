@@ -137,12 +137,13 @@ async function api(request, env, url) {
 
   const filmStreamPath=url.pathname.match(/^\/api\/v1\/films\/(\d+)\/stream\/(\d+)$/);
   if(filmStreamPath && ["GET","HEAD"].includes(request.method)){
+    const streamError=(message,status=502)=>new Response("<!doctype html><html lang=\"fa\" dir=\"rtl\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>خطا در دریافت فیلم</title><body style=\"font-family:system-ui;max-width:640px;margin:12vh auto;padding:24px;line-height:2\"><h2>دریافت فایل انجام نشد</h2><p>"+message+"</p><p>به صفحه فیلم برگردید و دوباره تلاش کنید.</p></body></html>",{status,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
     const viewer=await authenticatedUser(request,env);
-    if(!viewer)return json({error:"برای پخش آنلاین وارد حساب کاربری شوید."},401);
+    if(!viewer)return streamError("برای دریافت یا تماشای فیلم ابتدا وارد حساب کاربری شوید.",401);
     const filmId=Number(filmStreamPath[1]),linkId=Number(filmStreamPath[2]);
-    if(!Number.isSafeInteger(filmId)||!Number.isSafeInteger(linkId))return json({error:"شناسه لینک معتبر نیست."},400);
+    if(!Number.isSafeInteger(filmId)||!Number.isSafeInteger(linkId))return streamError("شناسه لینک معتبر نیست.",400);
     const link=await env.DB.prepare("SELECT url,title FROM film_links WHERE id=? AND film_id=?").bind(linkId,filmId).first();
-    if(!link)return json({error:"لینک پخش پیدا نشد."},404);
+    if(!link)return streamError("این لینک در کتابخانه ثبت نشده یا حذف شده است.",404);
     const isSafeTarget=value=>{
       const host=value.hostname.toLowerCase();
       return ["http:","https:"].includes(value.protocol)&&!value.username&&!value.password&&!!host&&
@@ -151,7 +152,7 @@ async function api(request, env, url) {
     };
     let target;
     try{target=new URL(link.url);if(!isSafeTarget(target))throw new Error("invalid");}
-    catch{return json({error:"نشانی منبع پخش معتبر نیست."},400);}
+    catch{return streamError("نشانی منبع فایل معتبر نیست.",400);}
     const upstreamHeaders=new Headers();
     const range=request.headers.get("Range");
     if(range&&/^bytes=\d*-\d*$/.test(range))upstreamHeaders.set("Range",range);
@@ -161,13 +162,16 @@ async function api(request, env, url) {
         upstream=await fetch(target.toString(),{method:request.method,headers:upstreamHeaders,redirect:"manual"});
         if(![301,302,303,307,308].includes(upstream.status))break;
         const location=upstream.headers.get("location");
-        if(!location||hop===4)return json({error:"تعداد انتقال‌های سرور میزبان بیش از حد مجاز است."},502);
+        if(!location||hop===4)return streamError("سرور میزبان فایل بیش از حد مجاز تغییر مسیر داده است.",502);
         const next=new URL(location,target);
-        if(!isSafeTarget(next))return json({error:"نشانی انتقال سرور میزبان معتبر نیست."},502);
+        if(!isSafeTarget(next))return streamError("سرور میزبان به نشانی نامعتبر هدایت می‌کند.",502);
         target=next;
       }
-    }catch{return json({error:"ارتباط با سرور میزبان فایل برقرار نشد."},502);}
-    if(!upstream||![200,206,416].includes(upstream.status))return json({error:"سرور میزبان فایل در حال حاضر پاسخ مناسبی نمی‌دهد."},502);
+    }catch{return streamError("ارتباط با سرور میزبان فایل برقرار نشد؛ ممکن است سرور در دسترس نباشد یا اتصال را مسدود کرده باشد.",502);}
+    if(!upstream||![200,206,416].includes(upstream.status)){
+      const code=upstream?.status||0;
+      return streamError(code?("سرور میزبان فایل درخواست را نپذیرفت (HTTP "+code+")."):"سرور میزبان فایل پاسخ معتبری نداد.",502);
+    }
     const responseHeaders=new Headers();
     for(const name of ["content-type","content-length","content-range","accept-ranges","etag","last-modified"]){
       const value=upstream.headers.get(name);
