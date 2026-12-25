@@ -130,7 +130,8 @@ async function api(request, env, url) {
       return json({items,total,page,totalPages:Math.max(1,Math.ceil(total/pageSize)),pageSize,averageRating:stats?.averageRating,latestYear:stats?.latestYear,filters});
     }
     const {results=[]}=await env.DB.prepare("SELECT f.*,d.name AS director FROM films f LEFT JOIN directors d ON d.id=f.director_id ORDER BY f.release_year DESC, f.imdb_rating DESC").all();
-    const out=await hydrateFilmList(env.DB,results,true);
+    const viewer=await authenticatedUser(request,env);
+    const out=await hydrateFilmList(env.DB,results,Boolean(viewer));
     return json(out);
   }
   const filmById=url.pathname.match(/^\/api\/(?:v1\/)?films\/(\d+)$/);
@@ -139,10 +140,10 @@ async function api(request, env, url) {
     if(!f)return json({error:"فیلم پیدا نشد."},404);
     const g=await env.DB.prepare("SELECT g.name FROM genres g JOIN film_genres fg ON fg.genre_id=g.id WHERE fg.film_id=? ORDER BY fg.is_primary DESC,g.name").bind(id).all();
     const a=await env.DB.prepare("SELECT a.name FROM actors a JOIN film_actors fa ON fa.actor_id=a.id WHERE fa.film_id=? ORDER BY fa.position").bind(id).all();
-    const links=await env.DB.prepare("SELECT id,title,quality,url,audio_type,sort_order FROM film_links WHERE film_id=? ORDER BY sort_order,id").bind(id).all();
+    const viewer=await authenticatedUser(request,env);
+    const links=viewer?await env.DB.prepare("SELECT id,title,quality,url,audio_type,sort_order FROM film_links WHERE film_id=? ORDER BY sort_order,id").bind(id).all():{results:[]};
     const images=await env.DB.prepare("SELECT id,object_key,mime_type,size_bytes,alt_text,is_primary,sort_order FROM film_images WHERE film_id=? ORDER BY is_primary DESC,sort_order,id").bind(id).all();
     const awards=await env.DB.prepare("SELECT aw.name,fa.award_year AS year,ac.name AS category FROM film_awards fa JOIN award_categories ac ON ac.id=fa.award_category_id JOIN awards aw ON aw.id=ac.award_id WHERE fa.film_id=? ORDER BY fa.award_year DESC,aw.name,ac.name").bind(id).all();
-    const viewer=await authenticatedUser(request,env);
     const ratingStats=await env.DB.prepare("SELECT ROUND(AVG(rating),1) AS average,COUNT(*) AS count FROM film_ratings WHERE film_id=?").bind(id).first();
     const myRating=viewer?await env.DB.prepare("SELECT rating FROM film_ratings WHERE film_id=? AND user_id=?").bind(id,viewer.id).first():null;
     const comments=await env.DB.prepare("SELECT c.id,c.body,c.created_at,u.display_name FROM film_comments c JOIN users u ON u.id=c.user_id WHERE c.film_id=? AND c.status='approved' ORDER BY c.created_at DESC,c.id DESC LIMIT 100").bind(id).all();
