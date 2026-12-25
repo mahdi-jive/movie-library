@@ -305,7 +305,7 @@ async function loadFilmDetail(id){
    const player=document.createElement('section');
    player.className='detail-section cinema-player';
    player.dataset.filmPlayer=String(f.id);
-   player.innerHTML='<div class="player-heading"><div><h3>تماشای آنلاین</h3><p class="section-help">کیفیت دلخواهت را انتخاب کن؛ پخش از مسیر امن و مخصوص اعضا انجام می‌شود.</p></div><span class="player-status" data-player-status>آماده پخش</span></div><div class="player-shell"><video class="movie-video" controls playsinline preload="metadata" poster="'+esc(images.find(x=>x.is_primary)?.url||images[0]?.url||'')+'"></video><div class="player-message" data-player-message>برای شروع، یکی از کیفیت‌ها را انتخاب کن.</div></div><p class="player-footnote">پخش مستقیم به فرمت فایل و پشتیبانی مرورگر بستگی دارد؛ اگر MKV در مرورگرت پخش نشد، از دکمه دریافت فایل استفاده کن.</p>';
+   player.innerHTML='<div class="player-heading"><div><h3>تماشای آنلاین</h3><p class="section-help">کیفیت دلخواهت را انتخاب کن؛ پخش مستقیم از سرور منبع انجام می‌شود.</p></div><span class="player-status" data-player-status>آماده پخش</span></div><div class="player-shell"><video class="movie-video" controls playsinline preload="metadata" poster="'+esc(images.find(x=>x.is_primary)?.url||images[0]?.url||'')+'"></video><div class="player-message" data-player-message>برای شروع، یکی از کیفیت‌ها را انتخاب کن.</div></div><p class="player-footnote">پخش مستقیم به فرمت فایل و پشتیبانی مرورگر بستگی دارد؛ اگر MKV در مرورگرت پخش نشد، از دکمه دریافت فایل استفاده کن.</p>';
    const synopsisSection=Array.from(detailArticle.querySelectorAll('.detail-section')).find(section=>section.querySelector('h3')?.textContent?.trim()==='خلاصه داستان');
    if(synopsisSection)synopsisSection.insertAdjacentElement('beforebegin',player);else detailArticle.append(player);
    const linksSection=Array.from(detailArticle.querySelectorAll('.detail-section')).find(section=>section.querySelector('h3')?.textContent?.trim()==='لینک‌های فیلم');
@@ -315,7 +315,7 @@ async function loadFilmDetail(id){
     linksGrid.innerHTML=f.links.map(link=>{
      const ext=(String(link.url||'').split('?')[0].split('.').pop()||'FILE').toUpperCase();
      const audio=link.audio_type==='dubbed'?'دوبله فارسی':'زبان اصلی';
-     return '<div class="quality-card"><div class="quality-info"><strong>'+esc(link.quality)+'</strong><span>'+esc(link.title)+'</span><div class="quality-tags"><span class="quality-tag">'+audio+'</span><span class="quality-tag">'+esc(ext)+'</span></div></div><div class="quality-actions"><button type="button" class="btn primary quality-play" data-play-url="/api/v1/films/'+f.id+'/stream/'+link.id+'">▶ تماشا</button><a class="btn outline quality-download" href="'+esc(link.url)+'" target="_blank" rel="noopener">↓ دریافت فایل</a></div></div>';
+     return '<div class="quality-card"><div class="quality-info"><strong>'+esc(link.quality)+'</strong><span>'+esc(link.title)+'</span><div class="quality-tags"><span class="quality-tag">'+audio+'</span><span class="quality-tag">'+esc(ext)+'</span></div></div><div class="quality-actions"><button type="button" class="btn primary quality-play" data-play-url="'+esc(link.url)+'">▶ تماشا</button><a class="btn outline quality-download" href="'+esc(link.url)+'" target="_blank" rel="noopener">↓ دریافت فایل</a></div></div>';
     }).join('');
    }
   }
