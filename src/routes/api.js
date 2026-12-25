@@ -217,7 +217,8 @@ async function api(request, env, url) {
     }else{
       await env.DB.prepare("DELETE FROM user_film_recommendation_states WHERE user_id=? AND film_id=? AND state='never'").bind(user.id,filmId).run();
     }
-    return json({ok:true,saved:true,status});
+    const current=await env.DB.prepare("SELECT status,is_favorite FROM user_watchlist WHERE user_id=? AND film_id=?").bind(user.id,filmId).first();
+    return json({ok:true,saved:true,status:current?.status||status,is_favorite:!!current?.is_favorite});
   }
   if(url.pathname==="/api/v1/discovery/moods" && request.method==="GET"){
     const mood=url.searchParams.get("mood")||"mind";
