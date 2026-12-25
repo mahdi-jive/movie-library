@@ -65,6 +65,7 @@ async function getPublicFilmFilters(db, origin) {
   return filters;
 }
 
+// Direct download links are rendered by the client from authenticated film details.
 async function api(request, env, url) {
   const bearerHeader=request.headers.get("Authorization")||"";
   const usesBearer=/^Bearer\s+mlv1_[A-Za-z0-9_-]+$/i.test(bearerHeader);
