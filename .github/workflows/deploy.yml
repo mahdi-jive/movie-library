@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   deploy:
+    # Production deployment is intentionally gated by workflow_dispatch or [deploy] commit messages.
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[deploy]')
     runs-on: ubuntu-latest
     steps:
