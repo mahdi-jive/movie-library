@@ -99,6 +99,7 @@ export default {
           const response = await api(request, env, url);
           if (response.ok) {
             const headers = new Headers(response.headers);
+            // Keep public film lists fresh while reducing repeated D1 reads.
             headers.set("cache-control", "public, max-age=0, s-maxage=1800");
             const cacheable = new Response(response.body, {
               status: response.status,
