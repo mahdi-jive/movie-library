@@ -795,3 +795,85 @@ html { scroll-behavior: smooth; }
   #recommendation-panel .recommendation-actions #recommendation-never { flex-basis:40px; width:40px; min-width:40px; height:40px; min-height:40px; }
   #public-view .card-bookmark { top:10px; right:10px; width:30px; height:30px; min-width:30px; min-height:30px; }
 }
+
+
+/* Recommendation card: compact poster and facts on the right; synopsis and actions on the left. */
+#recommendation-panel .recommendation-film{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 165px;
+  gap:24px;
+  align-items:start;
+  direction:rtl;
+}
+#recommendation-panel .recommendation-details{grid-column:2;min-width:0}
+#recommendation-panel .recommendation-details>.recommendation-detail-link{display:block;width:100%}
+#recommendation-panel .recommendation-poster{
+  display:block;
+  width:100%;
+  max-width:145px;
+  aspect-ratio:2/3;
+  object-fit:cover;
+  margin:0 auto 10px;
+  border-radius:11px;
+}
+#recommendation-panel .recommendation-no-image{background:var(--soft)}
+#recommendation-panel .recommendation-info{font-size:12px;line-height:1.8;overflow-wrap:anywhere}
+#recommendation-panel .recommendation-info p{margin:4px 0}
+#recommendation-panel .recommendation-meta{font-weight:800;color:var(--ui-text)}
+#recommendation-panel .recommendation-fact{color:var(--ui-muted)}
+#recommendation-panel .recommendation-copy{grid-column:1;min-width:0}
+#recommendation-panel .recommendation-synopsis{
+  margin:0;
+  line-height:2.1;
+  white-space:pre-line;
+  overflow-wrap:anywhere;
+}
+#recommendation-panel .recommendation-title{
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:7px 12px;
+  margin-top:16px;
+  color:var(--ui-text);
+}
+#recommendation-panel .recommendation-title a{
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:5px 10px;
+  color:inherit;
+  text-decoration:none;
+}
+#recommendation-panel .recommendation-title a:hover{color:var(--ui-brand-hover)}
+#recommendation-panel .recommendation-title strong{font-size:16px}
+#recommendation-panel .recommendation-title a span{font-size:12px;color:var(--ui-muted)}
+#recommendation-panel .recommendation-year{margin-inline-start:auto}
+#recommendation-panel .recommendation-actions{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-top:14px;
+}
+#recommendation-panel .recommendation-actions>.recommendation-icon-action{
+  flex:0 0 40px;
+  width:40px;
+  min-width:40px;
+  height:40px;
+  min-height:40px;
+  padding:0;
+  border-radius:11px;
+}
+#recommendation-panel .recommendation-actions>.recommendation-icon-action svg{width:18px;height:18px}
+#recommendation-panel .recommendation-detail-link,
+#recommendation-panel .recommendation-detail-link:visited{color:inherit;text-decoration:none}
+@media(max-width:600px){
+  #recommendation-panel .recommendation-film{grid-template-columns:minmax(0,1fr) 112px;gap:12px}
+  #recommendation-panel .recommendation-details,
+  #recommendation-panel .recommendation-copy{min-width:0}
+  #recommendation-panel .recommendation-poster{width:100%;max-width:105px;margin-bottom:8px}
+  #recommendation-panel .recommendation-info{font-size:10px;line-height:1.7}
+  #recommendation-panel .recommendation-title{gap:5px;margin-top:12px}
+  #recommendation-panel .recommendation-title strong{font-size:14px}
+  #recommendation-panel .recommendation-title a span{font-size:10px}
+  #recommendation-panel .recommendation-actions{margin-top:12px;gap:9px}
+}
