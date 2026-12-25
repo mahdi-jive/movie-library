@@ -102,13 +102,12 @@ function renderRecommendation(film){
  currentRecommendation=film;
  rememberRecommendation(film.id);
  const detailLink='<a class="recommendation-detail-link" href="'+esc(filmUrl(film.id))+'" data-open-film="'+esc(film.id)+'" aria-label="مشاهده جزئیات '+esc(film.title_fa)+'">';
- const image=film.primary_image_url?'<img class="recommendation-poster" src="'+esc(film.primary_image_url)+'" alt="'+esc(film.title_fa)+'">':'<div class="recommendation-poster recommendation-no-image">🎬</div>';
+ const image=film.primary_image_url?'<img class="recommendation-poster" src="'+esc(film.primary_image_url)+'" alt="'+esc(film.title_fa)+'">':'<div class="recommendation-poster recommendation-no-image" aria-hidden="true"></div>';
  const meta=[yearBadge(film.release_year)+' · امتیاز IMDb: '+esc(film.imdb_rating??'—'),(film.genres||[]).join('، ')].filter(Boolean);
  const facts=[film.director?'کارگردان: '+esc(film.director):'',(film.actors||[]).length?'بازیگران: '+esc((film.actors||[]).join('، ')):'',film.country?'کشور: '+esc(film.country):'',film.runtime_minutes?'مدت زمان: '+fa(film.runtime_minutes)+' دقیقه':''].filter(Boolean);
- host.innerHTML='<div class="recommendation-film">'+detailLink+image+'</a><div class="recommendation-info"><h4>'+detailLink+esc(film.title_fa)+' <span>('+esc(film.title_original)+')</span></a></h4><p class="recommendation-meta">'+meta.join(' · ')+'</p>'+facts.map(x=>'<p class="recommendation-fact">'+x+'</p>').join('')+'<p class="recommendation-synopsis">'+esc(film.synopsis||'خلاصه داستانی ثبت نشده است.')+'</p><div class="recommendation-actions" role="group" aria-label="اقدام برای پیشنهاد فیلم"><button class="btn primary recommendation-action-button" id="recommendation-seen" type="button"><i data-lucide="check-circle" aria-hidden="true"></i><span>تماشا کرده‌ام</span></button><button class="btn danger recommendation-action-button" id="recommendation-never" type="button"><i data-lucide="eye-off" aria-hidden="true"></i><span>دیگر پیشنهاد نده</span></button></div></div></div>';
-
+ host.innerHTML='<div class="recommendation-film"><div class="recommendation-details">'+detailLink+image+'</a><div class="recommendation-info"><h4>'+detailLink+esc(film.title_fa)+' <span>('+esc(film.title_original)+')</span></a></h4><p class="recommendation-meta">'+meta.join(' · ')+'</p>'+facts.map(x=>'<p class="recommendation-fact">'+x+'</p>').join('')+'</div></div><div class="recommendation-copy"><p class="recommendation-synopsis">'+esc(film.synopsis||'خلاصه داستانی ثبت نشده است.')+'</p><div class="recommendation-actions" role="group" aria-label="اقدام برای پیشنهاد فیلم"><button class="btn primary recommendation-action-button" id="recommendation-seen" type="button">تماشا کرده‌ام</button><button class="btn danger recommendation-action-button" id="recommendation-never" type="button">دیگر پیشنهاد نده</button></div></div></div>';
  $('#recommendation-seen').onclick=()=>saveRecommendationState(film.id,'seen');
-  $('#recommendation-never').onclick=()=>saveRecommendationState(film.id,'never');
+ $('#recommendation-never').onclick=()=>saveRecommendationState(film.id,'never');
 }
 async function loadGuestRecommendation(){
  const host=$('#recommendation-result');
