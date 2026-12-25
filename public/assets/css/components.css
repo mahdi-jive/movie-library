@@ -888,3 +888,5 @@ html { scroll-behavior: smooth; }
   #recommendation-panel .recommendation-title a span{font-size:10px}
   #recommendation-panel .recommendation-actions{margin-top:12px;gap:9px}
 }
+
+/* Keep recommendation controls evenly anchored to both edges of the description column. */
