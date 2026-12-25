@@ -111,8 +111,8 @@ function renderRecommendation(film){
   $('#recommendation-never').onclick=()=>saveRecommendationState(film.id,'never');
 }
 async function loadGuestRecommendation(){
- const host=$('#recommendation-result'),refresh=$('#recommendation-refresh');
- refresh.disabled=false;host.textContent='در حال انتخاب یک فیلم...';
+ const host=$('#recommendation-result');
+ host.textContent='در حال انتخاب یک فیلم...';
  try{
   const response=await fetch('/api/v1/films?page=1&pageSize=50&sort=imdb_rating_desc&compact=1',{cache:'no-store'});
   const data=await response.json().catch(()=>({}));
@@ -123,14 +123,13 @@ async function loadGuestRecommendation(){
  }catch(error){host.textContent=error.message}
 }
 async function loadRecommendation(){
- const panel=$('#recommendation-panel'),refresh=$('#recommendation-refresh'),host=$('#recommendation-result');
+ const panel=$('#recommendation-panel'),host=$('#recommendation-result');
  panel.classList.remove('hidden');
  if(!me?.authenticated){await loadGuestRecommendation();return}
  if(!me.permissions?.includes('recommendations.use')){
   panel.classList.add('hidden');
   return;
  }
- refresh.disabled=false;
  host.textContent='در حال انتخاب فیلم...';
  try{const r=await fetch('/api/recommendations/next',{cache:'no-store'}),d=await r.json();if(!r.ok)throw new Error(d.error||'دریافت پیشنهاد ناموفق بود.');renderRecommendation(d.film)}catch(e){host.textContent=e.message}
 }
