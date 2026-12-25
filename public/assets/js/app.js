@@ -315,7 +315,7 @@ async function loadFilmDetail(id){
     linksGrid.innerHTML=f.links.map(link=>{
      const ext=(String(link.url||'').split('?')[0].split('.').pop()||'FILE').toUpperCase();
      const audio=link.audio_type==='dubbed'?'دوبله فارسی':'زبان اصلی';
-     return '<div class="quality-card"><div class="quality-info"><strong>'+esc(link.quality)+'</strong><span>'+esc(link.title)+'</span><div class="quality-tags"><span class="quality-tag">'+audio+'</span><span class="quality-tag">'+esc(ext)+'</span></div></div><div class="quality-actions"><button type="button" class="btn primary quality-play" data-play-url="/api/v1/films/'+f.id+'/stream/'+link.id+'">▶ تماشا</button><a class="btn outline quality-download" href="/api/v1/films/'+f.id+'/stream/'+link.id+'?download=1" target="_blank" rel="noopener" download>↓ دریافت فایل</a></div></div>';
+     return '<div class="quality-card"><div class="quality-info"><strong>'+esc(link.quality)+'</strong><span>'+esc(link.title)+'</span><div class="quality-tags"><span class="quality-tag">'+audio+'</span><span class="quality-tag">'+esc(ext)+'</span></div></div><div class="quality-actions"><button type="button" class="btn primary quality-play" data-play-url="/api/v1/films/'+f.id+'/stream/'+link.id+'">▶ تماشا</button><a class="btn outline quality-download" href="'+esc(link.url)+'" target="_blank" rel="noopener">↓ دریافت فایل</a></div></div>';
     }).join('');
    }
   }
