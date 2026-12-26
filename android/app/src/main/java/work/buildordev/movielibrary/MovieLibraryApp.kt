@@ -1,6 +1,9 @@
 package work.buildordev.movielibrary
 
+import android.app.DownloadManager
+import android.content.Context
 import android.content.Intent
+import android.os.Environment
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -26,6 +29,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -36,17 +40,22 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.request.ImageRequest
+import androidx.palette.graphics.Palette
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-private val Bg = Color(0xFF080B14)
-private val Panel = Color(0xFF141D2E)
-private val Raised = Color(0xFF1D2A40)
-private val Purple = Color(0xFF9B7BFF)
-private val Teal = Color(0xFF55D6D0)
-private val MainText = Color(0xFFF5F6FC)
-private val Muted = Color(0xFFA8B2C7)
+private val Bg = Color(0xFF090B10)
+private val Panel = Color(0xFF151922)
+private val Raised = Color(0xFF222A36)
+private val Purple = Color(0xFFFFB547)
+private val Teal = Color(0xFFFF6B6B)
+private val MainText = Color(0xFFF7F7F5)
+private val Muted = Color(0xFFA4AAB5)
 private val Red = Color(0xFFFF777F)
 private enum class Tab(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Discover("کشف", Icons.Default.Explore), Films("فیلم‌ها", Icons.Default.Movie),
@@ -105,6 +114,11 @@ internal fun MovieLibraryApp(githubAuthCode: String? = null, onGithubAuthCodeHan
         permissions = if (arr == null) emptySet() else (0 until arr.length()).map { arr.optString(it) }.toSet()
     }
     fun openFilm(film: Film) { task { detail = api.details(film.id) } }
+    fun downloadFilm(film: Film, link: StreamLink) {
+        if (!signedIn) { authDialog = true; return }
+        val downloadId = enqueueMovieDownload(context, film, link)
+        toast = if (downloadId != null) "دانلود به صف اضافه شد؛ از اعلان‌ها پیگیری کن" else "شروع دانلود ممکن نشد؛ لینک را بررسی کن"
+    }
     fun refreshCurrent() {
         task {
             when (tab) {
@@ -164,10 +178,11 @@ internal fun MovieLibraryApp(githubAuthCode: String? = null, onGithubAuthCodeHan
     MaterialTheme(colorScheme = darkColorScheme(primary = Purple, secondary = Teal, background = Bg, surface = Panel, onBackground = MainText, onSurface = MainText, error = Red)) {
         Surface(Modifier.fillMaxSize(), color = Bg) {
             when {
-                playing != null -> PlayerScreen(playing!!.first, playing!!.second) { playing = null }
+                playing != null -> PlayerScreen(playing!!.first, playing!!.second, { playing = null })
                 detail != null -> DetailScreen(
                     details = detail!!, signedIn = signedIn, collections = collections,
                     back = { detail = null }, play = { playing = detail!!.film to it },
+                    download = { downloadFilm(detail!!.film, it) },
                     login = { registering = false; authDialog = true },
                     save = { status, favorite ->
                         if (!signedIn) authDialog = true else task {
@@ -487,11 +502,12 @@ private fun InfoRow(title: String, value: String) {
 @Composable
 private fun DetailScreen(
     details: FilmDetails, signedIn: Boolean, collections: List<MovieCollection>,
-    back: () -> Unit, play: (StreamLink) -> Unit, login: () -> Unit,
+    back: () -> Unit, play: (StreamLink) -> Unit, download: (StreamLink) -> Unit, login: () -> Unit,
     save: (String?, Boolean?) -> Unit, rate: (Int) -> Unit, comment: (String) -> Unit,
     addCollection: (Int) -> Unit, openFilm: (Film) -> Unit
 ) {
     val f = details.film
+    val posterAccent by rememberPosterAccent(f.image)
     var commentText by remember(f.id) { mutableStateOf("") }
     var rating by remember(f.id) { mutableIntStateOf(f.userRating ?: 0) }
     var collectionMenu by remember { mutableStateOf(false) }
@@ -499,7 +515,8 @@ private fun DetailScreen(
         item {
             Box(Modifier.fillMaxWidth().height(315.dp).background(Raised)) {
                 f.image?.let { AsyncImage(it, f.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Bg.copy(alpha = .98f)))))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(posterAccent.copy(alpha = .12f), Color.Transparent, Bg.copy(alpha = .99f)))))
+                Box(Modifier.fillMaxWidth().height(100.dp).align(Alignment.BottomCenter).background(Brush.horizontalGradient(listOf(posterAccent.copy(alpha = .34f), Color.Transparent, Teal.copy(alpha = .18f)))))
                 IconButton(onClick = back, modifier = Modifier.align(Alignment.TopStart).padding(10.dp).background(Color.Black.copy(alpha = .45f), RoundedCornerShape(50))) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
                 Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
                     Text(f.title, color = MainText, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
@@ -539,18 +556,17 @@ private fun DetailScreen(
         }
         item {
             Column(Modifier.padding(horizontal = 15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Section("تماشای آنلاین", "فقط لینک‌های ثبت‌شده در سایت؛ دسترسی ویژه اعضا")
+                Section("تماشا و دریافت", "لینک‌های اختصاصی اعضا")
                 if (!signedIn) Button(onClick = login, modifier = Modifier.fillMaxWidth()) { Text("ورود برای نمایش لینک‌های پخش") }
                 else if (details.links.isEmpty()) Text("برای این فیلم لینک پخشی ثبت نشده است.", color = Muted)
                 else details.links.forEach { link ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).clickable { play(link) }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.PlayCircleFilled, null, tint = Purple, modifier = Modifier.size(30.dp))
-                        Spacer(Modifier.width(9.dp))
-                        Column(Modifier.weight(1f)) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).clickable { play(link) }.padding(vertical = 6.dp)) {
                             Text(link.title, color = MainText, fontWeight = FontWeight.SemiBold)
                             Text(link.quality + " • " + if (link.audio == "dubbed") "دوبله" else "زبان اصلی", color = Muted, fontSize = 11.sp)
                         }
-                        Text("پخش", color = Teal, fontWeight = FontWeight.Bold)
+                        IconButton(onClick = { play(link) }) { Icon(Icons.Default.PlayCircleFilled, "پخش", tint = Purple, modifier = Modifier.size(27.dp)) }
+                        IconButton(onClick = { download(link) }) { Icon(Icons.Default.Download, "دانلود", tint = Teal, modifier = Modifier.size(25.dp)) }
                     }
                 }
             }
@@ -641,6 +657,10 @@ private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
                 Text(film.title, color = MainText, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(link.title + " • " + link.quality, color = Muted, fontSize = 10.sp)
             }
+            IconButton(onClick = {
+                val id = enqueueMovieDownload(context, film, link)
+                android.widget.Toast.makeText(context, if (id != null) "دانلود به صف اضافه شد" else "شروع دانلود ممکن نشد", android.widget.Toast.LENGTH_SHORT).show()
+            }) { Icon(Icons.Default.Download, "دانلود", tint = Teal) }
         }
         AndroidView(factory = { ctx ->
             PlayerView(ctx).apply {
@@ -662,6 +682,48 @@ private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
         }
         Text("پخش از مسیر امن سایت • انتقال درخواست‌های Range برای جابه‌جایی در ویدئو", color = Muted, modifier = Modifier.padding(14.dp), fontSize = 10.sp)
     }
+}
+
+
+@Composable
+private fun rememberPosterAccent(imageUrl: String?): androidx.compose.runtime.State<Color> {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return produceState(initialValue = Purple, key1 = imageUrl) {
+        if (imageUrl.isNullOrBlank()) return@produceState
+        runCatching {
+            val request = ImageRequest.Builder(context).data(imageUrl).allowHardware(false).build()
+            val drawable = context.imageLoader.execute(request).drawable
+            val rgb = withContext(Dispatchers.Default) {
+                drawable?.toBitmap()?.let { bitmap ->
+                    Palette.from(bitmap).generate().getVibrantColor(0xFFFFB547.toInt())
+                }
+            }
+            value = rgb?.let(::Color) ?: Purple
+        }
+    }
+}
+
+private fun enqueueMovieDownload(context: Context, film: Film, link: StreamLink): Long? {
+    return runCatching {
+        val streamUrl = "$BASE_URL/api/v1/films/${film.id}/stream/${link.id}"
+        val extension = when (link.mimeType) {
+            androidx.media3.common.MimeTypes.VIDEO_MATROSKA -> "mkv"
+            androidx.media3.common.MimeTypes.VIDEO_MP4 -> "mp4"
+            androidx.media3.common.MimeTypes.VIDEO_WEBM -> "webm"
+            else -> "media"
+        }
+        val safeTitle = film.title.replace(Regex("[^\\p{L}\\p{N}._ -]"), "_").trim().take(80).ifBlank { "movie-${film.id}" }
+        val request = DownloadManager.Request(Uri.parse(streamUrl))
+            .setTitle(film.title + " • " + link.quality)
+            .setDescription("Movie Library • دانلود فیلم")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setAllowedOverMetered(true)
+            .setAllowedOverRoaming(false)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "${safeTitle}.$extension")
+        SessionStore.read(context)?.takeIf { it.isNotBlank() }?.let { request.addRequestHeader("Cookie", it) }
+        link.mimeType?.let { request.setMimeType(it) }
+        (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+    }.getOrNull()
 }
 
 @Composable
