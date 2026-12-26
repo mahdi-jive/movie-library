@@ -1,0 +1,639 @@
+package work.buildordev.movielibrary
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+private val Bg = Color(0xFF080B14)
+private val Panel = Color(0xFF141D2E)
+private val Raised = Color(0xFF1D2A40)
+private val Purple = Color(0xFF9B7BFF)
+private val Teal = Color(0xFF55D6D0)
+private val MainText = Color(0xFFF5F6FC)
+private val Muted = Color(0xFFA8B2C7)
+private val Red = Color(0xFFFF777F)
+private enum class Tab(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Discover("کشف", Icons.Default.Explore), Films("فیلم‌ها", Icons.Default.Movie),
+    List("فهرست من", Icons.Default.Bookmarks), Collections("مجموعه‌ها", Icons.Default.CollectionsBookmark),
+    Account("حساب", Icons.Default.AccountCircle)
+}
+
+@Composable
+internal fun MovieLibraryApp() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val api = remember { MovieApi(context.applicationContext) }
+    val scope = rememberCoroutineScope()
+    var tab by remember { mutableStateOf(Tab.Discover) }
+    var films by remember { mutableStateOf(emptyList<Film>()) }
+    var watchlist by remember { mutableStateOf(emptyList<Film>()) }
+    var collections by remember { mutableStateOf(emptyList<MovieCollection>()) }
+    var detail by remember { mutableStateOf<FilmDetails?>(null) }
+    var activeCollection by remember { mutableStateOf<MovieCollection?>(null) }
+    var collectionItems by remember { mutableStateOf(emptyList<Film>()) }
+    var playing by remember { mutableStateOf<Pair<Film, StreamLink>?>(null) }
+    var user by remember { mutableStateOf<JSONObject?>(null) }
+    var permissions by remember { mutableStateOf(emptySet<String>()) }
+    var signedIn by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var genre by remember { mutableStateOf("") }
+    var year by remember { mutableStateOf("") }
+    var sort by remember { mutableStateOf("release_year_desc") }
+    var page by remember { mutableIntStateOf(1) }
+    var pages by remember { mutableIntStateOf(1) }
+    var mood by remember { mutableStateOf("mind") }
+    var moodFilms by remember { mutableStateOf(emptyList<Film>()) }
+    var recommendation by remember { mutableStateOf<Film?>(null) }
+    var watchFilter by remember { mutableStateOf("all") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var toast by remember { mutableStateOf("") }
+    var authDialog by remember { mutableStateOf(false) }
+    var registering by remember { mutableStateOf(false) }
+    var createCollection by remember { mutableStateOf(false) }
+    var collectionTitle by remember { mutableStateOf("") }
+    var collectionDescription by remember { mutableStateOf("") }
+
+    fun task(block: suspend () -> Unit) {
+        scope.launch {
+            busy = true
+            error = ""
+            try { block() } catch (e: Exception) { error = e.message ?: "خطای نامشخص" }
+            busy = false
+        }
+    }
+    suspend fun refreshIdentity() {
+        val me = api.me()
+        signedIn = me.optBoolean("authenticated")
+        user = me.optJSONObject("user")
+        val arr = me.optJSONArray("permissions")
+        permissions = if (arr == null) emptySet() else (0 until arr.length()).map { arr.optString(it) }.toSet()
+    }
+    fun openFilm(film: Film) { task { detail = api.details(film.id) } }
+    fun refreshCurrent() {
+        task {
+            when (tab) {
+                Tab.Discover -> moodFilms = api.mood(mood)
+                Tab.Films -> { val p = api.films(page, query, sort, genre, year); films = p.items; pages = p.totalPages }
+                Tab.List -> watchlist = api.watchlist()
+                Tab.Collections -> collections = api.collections()
+                Tab.Account -> refreshIdentity()
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        task {
+            refreshIdentity()
+            moodFilms = api.mood(mood)
+            if (signedIn) { watchlist = api.watchlist(); collections = api.collections() }
+        }
+    }
+    LaunchedEffect(query, genre, year, sort, tab) {
+        if (tab == Tab.Films) {
+            delay(400)
+            runCatching {
+                page = 1
+                val result = api.films(1, query.trim(), sort, genre.trim(), year.trim())
+                films = result.items
+                pages = result.totalPages
+            }.onFailure { error = it.message ?: "خطا در دریافت فهرست" }
+        }
+    }
+    LaunchedEffect(tab) {
+        if (signedIn && tab == Tab.List) runCatching { watchlist = api.watchlist() }
+        if (signedIn && tab == Tab.Collections) runCatching { collections = api.collections() }
+    }
+    LaunchedEffect(toast) { if (toast.isNotBlank()) { delay(2200); toast = "" } }
+
+    MaterialTheme(colorScheme = darkColorScheme(primary = Purple, secondary = Teal, background = Bg, surface = Panel, onBackground = MainText, onSurface = MainText, error = Red)) {
+        Surface(Modifier.fillMaxSize(), color = Bg) {
+            when {
+                playing != null -> PlayerScreen(playing!!.first, playing!!.second) { playing = null }
+                detail != null -> DetailScreen(
+                    details = detail!!, signedIn = signedIn, collections = collections,
+                    back = { detail = null }, play = { playing = detail!!.film to it },
+                    login = { registering = false; authDialog = true },
+                    save = { status, favorite ->
+                        if (!signedIn) authDialog = true else task {
+                            api.setWatchlist(detail!!.film.id, status, favorite)
+                            watchlist = api.watchlist()
+                            detail = api.details(detail!!.film.id)
+                            toast = "فهرست به‌روزرسانی شد"
+                        }
+                    },
+                    rate = { value ->
+                        if (!signedIn) authDialog = true else task {
+                            api.rate(detail!!.film.id, value)
+                            detail = api.details(detail!!.film.id)
+                            toast = "امتیاز ثبت شد"
+                        }
+                    },
+                    comment = { value ->
+                        if (!signedIn) authDialog = true else task {
+                            api.comment(detail!!.film.id, value)
+                            toast = "نظر برای بررسی ارسال شد"
+                        }
+                    },
+                    addCollection = { id -> task { api.addToCollection(id, detail!!.film.id); toast = "به مجموعه اضافه شد" } },
+                    openFilm = ::openFilm
+                )
+                activeCollection != null -> CollectionDetail(activeCollection!!, collectionItems, { activeCollection = null }, ::openFilm)
+                else -> Scaffold(
+                    containerColor = Bg,
+                    bottomBar = {
+                        NavigationBar(containerColor = Panel) {
+                            Tab.entries.forEach { item ->
+                                NavigationBarItem(
+                                    selected = tab == item, onClick = { tab = item },
+                                    icon = { Icon(item.icon, item.title) }, label = { Text(item.title, fontSize = 10.sp) },
+                                    colors = NavigationBarItemDefaults.colors(selectedIconColor = Purple, selectedTextColor = Purple, indicatorColor = Purple.copy(alpha = .15f), unselectedIconColor = Muted, unselectedTextColor = Muted)
+                                )
+                            }
+                        }
+                    }
+                ) { padding ->
+                    Column(Modifier.fillMaxSize().padding(padding)) {
+                        Header(signedIn, { registering = false; authDialog = true }, ::refreshCurrent)
+                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Purple, trackColor = Panel)
+                        if (error.isNotBlank()) ErrorMessage(error) { error = "" }
+                        when (tab) {
+                            Tab.Discover -> DiscoverPage(
+                                mood, moodFilms, recommendation, signedIn && "recommendations.use" in permissions,
+                                { key -> mood = key; task { moodFilms = api.mood(key) } },
+                                { if (!signedIn) authDialog = true else task { recommendation = api.nextRecommendation(recommendation?.id ?: 0) } },
+                                { state -> recommendation?.let { f -> task { api.recommendationState(f.id, state); recommendation = null; toast = "وضعیت ثبت شد" } } },
+                                ::openFilm
+                            )
+                            Tab.Films -> BrowsePage(
+                                films, query, genre, year, sort, page, pages,
+                                { query = it }, { genre = it }, { year = it }, { sort = it },
+                                { next -> task { page = next; val p = api.films(next, query, sort, genre, year); films = p.items; pages = p.totalPages } },
+                                ::openFilm
+                            )
+                            Tab.List -> WatchlistPage(
+                                signedIn, watchlist, watchFilter, { watchFilter = it },
+                                { registering = false; authDialog = true }, ::openFilm,
+                                { f -> task { api.removeWatchlist(f.id); watchlist = api.watchlist() } },
+                                { f -> task { api.setWatchlist(f.id, favorite = !f.favorite); watchlist = api.watchlist() } }
+                            )
+                            Tab.Collections -> CollectionsPage(
+                                signedIn, collections, { registering = false; authDialog = true }, { createCollection = true },
+                                { c -> task { collectionItems = api.collectionFilms(c.id); activeCollection = c } }
+                            )
+                            Tab.Account -> AccountPage(
+                                signedIn, user, permissions,
+                                { registering = false; authDialog = true },
+                                { task { api.logout(); signedIn = false; user = null; permissions = emptySet(); watchlist = emptyList(); collections = emptyList(); toast = "از حساب خارج شدید" } }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (authDialog) AuthDialog(registering, { registering = it }, { authDialog = false }) { name, email, password, create ->
+                task {
+                    if (create) api.register(name, email, password) else api.login(email, password)
+                    refreshIdentity()
+                    if (signedIn) {
+                        watchlist = api.watchlist()
+                        collections = api.collections()
+                        detail?.let { detail = api.details(it.film.id) }
+                    }
+                    authDialog = false
+                    toast = if (create) "ثبت‌نام انجام شد" else "ورود موفق"
+                }
+            }
+            if (createCollection) AlertDialog(
+                onDismissRequest = { createCollection = false }, containerColor = Panel,
+                title = { Text("ساخت مجموعه", color = MainText) },
+                text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(collectionTitle, { collectionTitle = it }, label = { Text("عنوان") }, singleLine = true)
+                    OutlinedTextField(collectionDescription, { collectionDescription = it }, label = { Text("توضیحات") }, minLines = 2)
+                } },
+                confirmButton = { TextButton(onClick = { task {
+                    api.createCollection(collectionTitle, collectionDescription)
+                    collections = api.collections()
+                    collectionTitle = ""
+                    collectionDescription = ""
+                    createCollection = false
+                    toast = "مجموعه ساخته شد"
+                } }, enabled = collectionTitle.isNotBlank()) { Text("ایجاد") } },
+                dismissButton = { TextButton(onClick = { createCollection = false }) { Text("انصراف") } }
+            )
+            if (toast.isNotBlank()) Box(Modifier.fillMaxSize().padding(bottom = 78.dp), contentAlignment = Alignment.BottomCenter) {
+                Surface(color = Raised, shape = RoundedCornerShape(18.dp), shadowElevation = 10.dp) { Text(toast, color = MainText, modifier = Modifier.padding(14.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(signedIn: Boolean, login: () -> Unit, refresh: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF211A3F), Color(0xFF112B3C)))).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("MOVIE LIBRARY", color = Teal, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, letterSpacing = 2.sp)
+            Text("سینما، همیشه همراه تو", color = MainText, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        }
+        IconButton(onClick = refresh) { Icon(Icons.Default.Refresh, null, tint = Muted) }
+        FilledTonalButton(onClick = login) {
+            Icon(if (signedIn) Icons.Default.AccountCircle else Icons.Default.Login, null)
+            Spacer(Modifier.width(5.dp))
+            Text(if (signedIn) "حساب" else "ورود")
+        }
+    }
+}
+
+@Composable
+private fun DiscoverPage(
+    mood: String, films: List<Film>, recommendation: Film?, canRecommend: Boolean,
+    chooseMood: (String) -> Unit, recommend: () -> Unit, mark: (String) -> Unit, open: (Film) -> Unit
+) {
+    val moods = listOf("mind" to "ذهنی", "adrenaline" to "هیجان", "mystery" to "معمایی", "dark" to "تاریک", "inspiring" to "الهام‌بخش", "adventure" to "ماجراجویی")
+    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF39265F), Color(0xFF15434B)))).padding(18.dp)) {
+                Text("پیشنهاد هوشمند", color = Teal, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("امشب چی ببینیم؟", color = MainText, fontWeight = FontWeight.ExtraBold, fontSize = 25.sp)
+                Text("انتخابی بر اساس سلیقه و سابقه تماشای تو", color = Muted, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = recommend, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
+                    Icon(Icons.Default.AutoAwesome, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (canRecommend) "پیشنهاد بعدی من" else "ورود برای پیشنهاد شخصی")
+                }
+                recommendation?.let { f ->
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalFilm(f) { open(f) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        listOf("seen" to "دیدم", "skipped" to "بعدی", "never" to "پیشنهاد نده").forEach { (state, label) ->
+                            OutlinedButton(onClick = { mark(state) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text(label, fontSize = 10.sp) }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Section("کشف بر اساس حال‌وهوا")
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                moods.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        row.forEach { (key, label) -> FilterChip(selected = mood == key, onClick = { chooseMood(key) }, label = { Text(label) }, modifier = Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+        item { Section("منتخب‌های این حال‌وهوا") }
+        if (films.isEmpty()) item { Empty("فیلمی در این دسته پیدا نشد.") }
+        items(films, key = { it.id }) { HorizontalFilm(it) { open(it) } }
+    }
+}
+
+@Composable
+private fun BrowsePage(
+    films: List<Film>, query: String, genre: String, year: String, sort: String, page: Int, pages: Int,
+    setQuery: (String) -> Unit, setGenre: (String) -> Unit, setYear: (String) -> Unit, setSort: (String) -> Unit,
+    changePage: (Int) -> Unit, open: (Film) -> Unit
+) {
+    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        item {
+            Text("کتابخانه فیلم‌ها", color = MainText, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+            OutlinedTextField(query, setQuery, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("جستجوی فارسی، انگلیسی، بازیگر...") }, leadingIcon = { Icon(Icons.Default.Search, null) })
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                OutlinedTextField(genre, setGenre, Modifier.weight(1f), singleLine = true, placeholder = { Text("ژانر") })
+                OutlinedTextField(year, setYear, Modifier.weight(1f), singleLine = true, placeholder = { Text("سال") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                FilterChip(sort == "release_year_desc", { setSort("release_year_desc") }, label = { Text("جدیدترین") })
+                FilterChip(sort == "imdb_rating_desc", { setSort("imdb_rating_desc") }, label = { Text("امتیاز IMDb") })
+                FilterChip(sort == "release_year_asc", { setSort("release_year_asc") }, label = { Text("قدیمی‌ترین") })
+            }
+        }
+        if (films.isEmpty()) item { Empty("فیلمی مطابق جستجو پیدا نشد.") }
+        items(films, key = { it.id }) { HorizontalFilm(it) { open(it) } }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("صفحه " + page + " از " + pages, color = Muted, fontSize = 12.sp)
+                Row {
+                    TextButton(onClick = { changePage(page - 1) }, enabled = page > 1) { Text("قبلی") }
+                    TextButton(onClick = { changePage(page + 1) }, enabled = page < pages) { Text("بعدی") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HorizontalFilm(film: Film, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Panel).clickable(onClick = onClick).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (film.image != null) AsyncImage(film.image, film.title, Modifier.size(78.dp, 106.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+        else Box(Modifier.size(78.dp, 106.dp).clip(RoundedCornerShape(12.dp)).background(Raised), contentAlignment = Alignment.Center) { Icon(Icons.Default.Movie, null, tint = Purple, modifier = Modifier.size(34.dp)) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(film.title, color = MainText, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(film.original, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(film.year.toString() + " • IMDb " + film.rating, color = Teal, fontSize = 12.sp)
+            if (film.genres.isNotEmpty()) Text(film.genres.take(3).joinToString(" • "), color = Muted, fontSize = 10.sp, maxLines = 1)
+        }
+        Icon(Icons.Default.ChevronRight, null, tint = Muted)
+    }
+}
+
+@Composable
+private fun WatchlistPage(
+    signedIn: Boolean, films: List<Film>, filter: String, setFilter: (String) -> Unit,
+    login: () -> Unit, open: (Film) -> Unit, remove: (Film) -> Unit, favorite: (Film) -> Unit
+) {
+    if (!signedIn) { Empty("برای مشاهده فهرست شخصی وارد حساب شوید.", "ورود", login); return }
+    val filters = listOf("all" to "همه", "planned" to "می‌خواهم ببینم", "watched" to "تماشا کرده‌ام", "favorite" to "علاقه‌مندی", "never" to "پیشنهاد نده")
+    val shown = films.filter { when (filter) { "planned" -> it.watchStatus == "planned"; "watched" -> it.watchStatus == "watched"; "favorite" -> it.favorite; "never" -> it.watchStatus == "never"; else -> true } }
+    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Text("فهرست شخصی", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            filters.chunked(3).forEach { group -> Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                group.forEach { (key, label) -> FilterChip(filter == key, { setFilter(key) }, label = { Text(label, fontSize = 10.sp) }) }
+            } }
+        }
+        if (shown.isEmpty()) item { Empty("این بخش هنوز فیلمی ندارد.") }
+        items(shown, key = { it.id }) { f ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { HorizontalFilm(f) { open(f) } }
+                Column {
+                    IconButton(onClick = { favorite(f) }, enabled = f.watchStatus == "watched") { Icon(if (f.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, tint = if (f.favorite) Red else Muted) }
+                    IconButton(onClick = { remove(f) }) { Icon(Icons.Default.DeleteOutline, null, tint = Muted) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollectionsPage(signedIn: Boolean, collections: List<MovieCollection>, login: () -> Unit, create: () -> Unit, open: (MovieCollection) -> Unit) {
+    if (!signedIn) { Empty("برای ساخت و مدیریت مجموعه‌ها وارد شوید.", "ورود", login); return }
+    LazyColumn(contentPadding = PaddingValues(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("مجموعه‌های من", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold); Text("فهرست‌های اختصاصی فیلم", color = Muted, fontSize = 11.sp) }
+                FilledTonalButton(onClick = create) { Icon(Icons.Default.Add, null); Text("مجموعه") }
+            }
+        }
+        if (collections.isEmpty()) item { Empty("هنوز مجموعه‌ای نساخته‌اید.") }
+        items(collections, key = { it.id }) { c ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).clickable { open(c) }.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.CollectionsBookmark, null, tint = Purple, modifier = Modifier.size(32.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) { Text(c.title, color = MainText, fontWeight = FontWeight.Bold); Text(c.count.toString() + " فیلم • " + if (c.isPublic) "عمومی" else "خصوصی", color = Muted, fontSize = 11.sp) }
+                Icon(Icons.Default.ChevronRight, null, tint = Muted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollectionDetail(collection: MovieCollection, films: List<Film>, back: () -> Unit, open: (Film) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = back) { Icon(Icons.Default.ArrowBack, null, tint = MainText) }
+            Column { Text(collection.title, color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold); Text(films.size.toString() + " فیلم", color = Muted, fontSize = 11.sp) }
+        }
+        if (films.isEmpty()) Empty("این مجموعه خالی است.")
+        else LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(films, key = { it.id }) { HorizontalFilm(it) { open(it) } } }
+    }
+}
+
+@Composable
+private fun AccountPage(signedIn: Boolean, user: JSONObject?, permissions: Set<String>, login: () -> Unit, logout: () -> Unit) {
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF35275E), Color(0xFF14424C)))).padding(20.dp)) {
+                Icon(Icons.Default.AccountCircle, null, tint = Teal, modifier = Modifier.size(46.dp))
+                Text(if (signedIn) user?.optString("display_name", "کاربر") ?: "کاربر" else "به Movie Library خوش آمدید", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text(if (signedIn) user?.optString("email", "") ?: "" else "ورود کنید تا فهرست و پیشنهادهای شما همگام شود.", color = Muted, fontSize = 12.sp)
+            }
+        }
+        if (!signedIn) item { Button(onClick = login, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Login, null); Text("ورود یا ثبت‌نام") } }
+        else {
+            item { InfoRow("وضعیت نشست", "فعال • ذخیره‌سازی رمزگذاری‌شده") }
+            item { InfoRow("مجوزهای حساب", permissions.size.toString() + " مجوز فعال") }
+            item { OutlinedButton(onClick = logout, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Red)) { Icon(Icons.Default.Logout, null); Text("خروج از حساب") } }
+        }
+        item { Text("نسخه 2.0 • Kotlin • Jetpack Compose • Media3", color = Muted, fontSize = 10.sp) }
+    }
+}
+
+@Composable
+private fun InfoRow(title: String, value: String) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(title, color = Muted, fontSize = 11.sp); Text(value, color = MainText, fontWeight = FontWeight.SemiBold) }
+        Icon(Icons.Default.VerifiedUser, null, tint = Teal)
+    }
+}
+
+@Composable
+private fun DetailScreen(
+    details: FilmDetails, signedIn: Boolean, collections: List<MovieCollection>,
+    back: () -> Unit, play: (StreamLink) -> Unit, login: () -> Unit,
+    save: (String?, Boolean?) -> Unit, rate: (Int) -> Unit, comment: (String) -> Unit,
+    addCollection: (Int) -> Unit, openFilm: (Film) -> Unit
+) {
+    val f = details.film
+    var commentText by remember(f.id) { mutableStateOf("") }
+    var rating by remember(f.id) { mutableIntStateOf(f.userRating ?: 0) }
+    var collectionMenu by remember { mutableStateOf(false) }
+    LazyColumn(contentPadding = PaddingValues(bottom = 25.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        item {
+            Box(Modifier.fillMaxWidth().height(315.dp).background(Raised)) {
+                f.image?.let { AsyncImage(it, f.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Bg.copy(alpha = .98f)))))
+                IconButton(onClick = back, modifier = Modifier.align(Alignment.TopStart).padding(10.dp).background(Color.Black.copy(alpha = .45f), RoundedCornerShape(50))) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+                Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
+                    Text(f.title, color = MainText, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(f.original, color = Muted, fontSize = 12.sp)
+                    Text(f.year.toString() + " • IMDb " + f.rating + " • " + (f.runtime?.let { it.toString() + " دقیقه" } ?: "مدت نامشخص"), color = Teal, fontSize = 12.sp)
+                }
+            }
+        }
+        item {
+            Column(Modifier.padding(horizontal = 15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                if (f.genres.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { f.genres.forEach { AssistChip(onClick = {}, label = { Text(it) }) } }
+                if (f.synopsis.isNotBlank()) { Section("خلاصه داستان"); Text(f.synopsis, color = Muted, lineHeight = 21.sp) }
+                listOf("کارگردان" to f.director, "کشور" to f.country, "بازیگران" to f.actors.joinToString("، "), "دوبله" to when (f.dubbed) { "yes" -> "دارد"; "no" -> "ندارد"; else -> "نامشخص" }).filter { it.second.isNotBlank() }.forEach { (a,b) -> Text(a + ": " + b, color = Muted, fontSize = 12.sp) }
+            }
+        }
+        item {
+            Column(Modifier.padding(horizontal = 15.dp)) {
+                Section("فهرست شخصی")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { save("planned", null) }, modifier = Modifier.weight(1f), enabled = signedIn, contentPadding = PaddingValues(5.dp)) { Text("می‌خواهم ببینم", fontSize = 10.sp) }
+                    OutlinedButton(onClick = { save("watched", null) }, modifier = Modifier.weight(1f), enabled = signedIn, contentPadding = PaddingValues(5.dp)) { Text("تماشا کرده‌ام", fontSize = 10.sp) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { save("never", null) }, modifier = Modifier.weight(1f), enabled = signedIn, contentPadding = PaddingValues(5.dp)) { Text("پیشنهاد نده", fontSize = 10.sp) }
+                    OutlinedButton(onClick = { save(null, !f.favorite) }, modifier = Modifier.weight(1f), enabled = signedIn && f.watchStatus == "watched", contentPadding = PaddingValues(5.dp)) { Icon(Icons.Default.Favorite, null, tint = Red); Text("علاقه‌مندی", fontSize = 10.sp) }
+                }
+                if (!signedIn) TextButton(onClick = login) { Text("برای ذخیره فیلم وارد شوید") }
+            }
+        }
+        item {
+            Column(Modifier.padding(horizontal = 15.dp)) {
+                Section("امتیاز کاربران", (f.averageRating ?: "—") + " از ۱۰ • " + f.ratingCount + " رأی")
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { (1..10).forEach { v ->
+                    FilterChip(rating == v, { rating = v; rate(v) }, enabled = signedIn, label = { Text(v.toString(), fontSize = 9.sp) })
+                } }
+            }
+        }
+        item {
+            Column(Modifier.padding(horizontal = 15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Section("تماشای آنلاین", "فقط لینک‌های ثبت‌شده در سایت؛ دسترسی ویژه اعضا")
+                if (!signedIn) Button(onClick = login, modifier = Modifier.fillMaxWidth()) { Text("ورود برای نمایش لینک‌های پخش") }
+                else if (details.links.isEmpty()) Text("برای این فیلم لینک پخشی ثبت نشده است.", color = Muted)
+                else details.links.forEach { link ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).clickable { play(link) }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.PlayCircleFilled, null, tint = Purple, modifier = Modifier.size(30.dp))
+                        Spacer(Modifier.width(9.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(link.title, color = MainText, fontWeight = FontWeight.SemiBold)
+                            Text(link.quality + " • " + if (link.audio == "dubbed") "دوبله" else "زبان اصلی", color = Muted, fontSize = 11.sp)
+                        }
+                        Text("پخش", color = Teal, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        if (details.awards.isNotEmpty()) item { Column(Modifier.padding(horizontal = 15.dp)) { Section("جوایز"); details.awards.forEach { Text("🏆 " + it, color = Muted, fontSize = 12.sp) } } }
+        item {
+            Column(Modifier.padding(horizontal = 15.dp)) {
+                Section("افزودن به مجموعه")
+                if (!signedIn) TextButton(onClick = login) { Text("ورود برای مدیریت مجموعه‌ها") }
+                else if (collections.isEmpty()) Text("ابتدا در بخش مجموعه‌ها یک فهرست بسازید.", color = Muted, fontSize = 12.sp)
+                else Box {
+                    OutlinedButton(onClick = { collectionMenu = true }) { Icon(Icons.Default.PlaylistAdd, null); Text("انتخاب مجموعه") }
+                    DropdownMenu(expanded = collectionMenu, onDismissRequest = { collectionMenu = false }) {
+                        collections.forEach { c -> DropdownMenuItem(text = { Text(c.title) }, onClick = { collectionMenu = false; addCollection(c.id) }) }
+                    }
+                }
+            }
+        }
+        item {
+            Column(Modifier.padding(horizontal = 15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Section("ثبت نظر", "نظر پس از تأیید مدیر نمایش داده می‌شود")
+                OutlinedTextField(commentText, { commentText = it }, Modifier.fillMaxWidth(), minLines = 2, placeholder = { Text("دیدگاه شما درباره فیلم...") })
+                Button(onClick = { comment(commentText); commentText = "" }, enabled = signedIn && commentText.trim().length >= 3, modifier = Modifier.align(Alignment.End)) { Icon(Icons.Default.Send, null); Text("ارسال نظر") }
+                details.comments.forEach { (name, body) -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Panel).padding(11.dp)) { Text(name, color = Teal, fontWeight = FontWeight.Bold, fontSize = 11.sp); Text(body, color = Muted, fontSize = 12.sp) } }
+            }
+        }
+        if (details.similar.isNotEmpty()) item { Column(Modifier.padding(horizontal = 15.dp)) { Section("فیلم‌های مشابه"); details.similar.forEach { HorizontalFilm(it) { openFilm(it) } } } }
+    }
+}
+
+@Composable
+private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val cookie = remember { SessionStore.read(context) }
+    val stream = BASE_URL + "/api/v1/films/" + film.id + "/stream/" + link.id
+    var playbackError by remember { mutableStateOf("") }
+    val exoPlayer = remember(stream) {
+        val source = DefaultHttpDataSource.Factory()
+            .setConnectTimeoutMs(15_000).setReadTimeoutMs(30_000).setAllowCrossProtocolRedirects(true)
+            .setDefaultRequestProperties(if (cookie.isNullOrBlank()) emptyMap() else mapOf("Cookie" to cookie))
+        val buffer = DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 60_000, 1_500, 3_000).build()
+        ExoPlayer.Builder(context).setLoadControl(buffer).setMediaSourceFactory(DefaultMediaSourceFactory(source)).build().apply {
+            setMediaItem(MediaItem.fromUri(stream))
+            playWhenReady = true
+            addListener(object : Player.Listener {
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    playbackError = "پخش ناموفق بود؛ ممکن است میزبان فایل موقتاً در دسترس نباشد."
+                }
+            })
+            prepare()
+        }
+    }
+    DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Row(Modifier.fillMaxWidth().background(Panel).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = back) { Icon(Icons.Default.ArrowBack, null, tint = MainText) }
+            Column { Text(film.title, color = MainText, fontWeight = FontWeight.Bold, maxLines = 1); Text(link.title + " • " + link.quality, color = Muted, fontSize = 10.sp) }
+        }
+        AndroidView(factory = { ctx ->
+            PlayerView(ctx).apply { player = exoPlayer; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; useController = true; setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING) }
+        }, modifier = Modifier.fillMaxWidth().weight(1f))
+        if (playbackError.isNotBlank()) Text(playbackError, color = Red, modifier = Modifier.padding(14.dp), fontSize = 12.sp)
+        Text("پخش از مسیر امن سایت • پشتیبانی از Range و جابه‌جایی در ویدئو", color = Muted, modifier = Modifier.padding(14.dp), fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun AuthDialog(register: Boolean, mode: (Boolean) -> Unit, dismiss: () -> Unit, submit: (String, String, String, Boolean) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = dismiss, containerColor = Panel,
+        title = { Text(if (register) "ساخت حساب کاربری" else "ورود به Movie Library", color = MainText, fontWeight = FontWeight.Bold) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (register) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("نام نمایشی") }, singleLine = true)
+            OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("ایمیل") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+            OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("رمز عبور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            TextButton(onClick = { mode(!register) }, modifier = Modifier.align(Alignment.End)) { Text(if (register) "ورود به حساب موجود" else "ساخت حساب جدید") }
+        } },
+        confirmButton = { Button(onClick = { submit(name.trim(), email.trim(), password, register) }, enabled = email.contains("@") && password.isNotBlank() && (!register || name.trim().length >= 2)) { Text(if (register) "ثبت‌نام" else "ورود") } },
+        dismissButton = { TextButton(onClick = dismiss) { Text("انصراف") } }
+    )
+}
+
+@Composable
+private fun Section(title: String, subtitle: String = "") {
+    Column(Modifier.padding(bottom = 5.dp)) {
+        Text(title, color = MainText, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        if (subtitle.isNotBlank()) Text(subtitle, color = Muted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun Empty(message: String, action: String? = null, onAction: (() -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Icon(Icons.Default.MovieFilter, null, tint = Purple, modifier = Modifier.size(40.dp))
+        Text(message, color = Muted, fontSize = 12.sp)
+        if (action != null && onAction != null) Button(onClick = onAction) { Text(action) }
+    }
+}
+
+@Composable
+private fun ErrorMessage(message: String, dismiss: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Red.copy(alpha = .12f)).padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(message, Modifier.weight(1f), color = Red, fontSize = 11.sp)
+        IconButton(onClick = dismiss, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Close, null, tint = Red) }
+    }
+}
