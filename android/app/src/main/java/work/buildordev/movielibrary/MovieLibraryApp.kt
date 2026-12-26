@@ -1,5 +1,7 @@
 package work.buildordev.movielibrary
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,7 +55,7 @@ private enum class Tab(val title: String, val icon: androidx.compose.ui.graphics
 }
 
 @Composable
-internal fun MovieLibraryApp() {
+internal fun MovieLibraryApp(githubAuthCode: String? = null, onGithubAuthCodeHandled: () -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val api = remember { MovieApi(context.applicationContext) }
     val scope = rememberCoroutineScope()
@@ -113,6 +115,22 @@ internal fun MovieLibraryApp() {
                 Tab.Account -> refreshIdentity()
             }
         }
+    }
+
+    LaunchedEffect(githubAuthCode) {
+        val code = githubAuthCode ?: return@LaunchedEffect
+        task {
+            api.exchangeGithubCode(code)
+            refreshIdentity()
+            if (signedIn) {
+                watchlist = api.watchlist()
+                collections = api.collections()
+                detail?.let { detail = api.details(it.film.id) }
+                authDialog = false
+                toast = "ورود با GitHub موفق بود"
+            }
+        }
+        onGithubAuthCodeHandled()
     }
 
     LaunchedEffect(Unit) {
@@ -228,7 +246,7 @@ internal fun MovieLibraryApp() {
                 }
             }
 
-            if (authDialog) AuthDialog(registering, { registering = it }, { authDialog = false }) { name, email, password, create ->
+            if (authDialog) AuthDialog(registering, { registering = it }, { authDialog = false }, { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$BASE_URL/auth/github/mobile"))) }) { name, email, password, create ->
                 task {
                     if (create) api.register(name, email, password) else api.login(email, password)
                     refreshIdentity()
@@ -600,7 +618,7 @@ private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
 }
 
 @Composable
-private fun AuthDialog(register: Boolean, mode: (Boolean) -> Unit, dismiss: () -> Unit, submit: (String, String, String, Boolean) -> Unit) {
+private fun AuthDialog(register: Boolean, mode: (Boolean) -> Unit, dismiss: () -> Unit, githubLogin: () -> Unit, submit: (String, String, String, Boolean) -> Unit) {
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -611,6 +629,7 @@ private fun AuthDialog(register: Boolean, mode: (Boolean) -> Unit, dismiss: () -
             if (register) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("نام نمایشی") }, singleLine = true)
             OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("ایمیل") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
             OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("رمز عبور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            if (!register) OutlinedButton(onClick = githubLogin, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.AccountCircle, null); Spacer(Modifier.width(8.dp)); Text("ورود با GitHub") }
             TextButton(onClick = { mode(!register) }, modifier = Modifier.align(Alignment.End)) { Text(if (register) "ورود به حساب موجود" else "ساخت حساب جدید") }
         } },
         confirmButton = { Button(onClick = { submit(name.trim(), email.trim(), password, register) }, enabled = email.contains("@") && password.isNotBlank() && (!register || name.trim().length >= 2)) { Text(if (register) "ثبت‌نام" else "ورود") } },

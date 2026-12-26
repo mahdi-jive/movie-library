@@ -141,6 +141,10 @@ internal class MovieApi(private val context: Context) {
         SessionStore.clear(context)
     }
     suspend fun me(): JSONObject = request("/api/me")
+    suspend fun exchangeGithubCode(code: String) {
+        request("/auth/github/mobile/exchange", "POST", JSONObject().put("code", code))
+    }
+
     suspend fun login(email: String, password: String) {
         request("/auth/email", "POST", JSONObject().put("email", email).put("password", password))
     }
