@@ -31,7 +31,7 @@ internal data class Film(
     val ratingCount: Int = 0
 )
 
-internal data class StreamLink(val id: Int, val title: String, val quality: String, val audio: String)
+internal data class StreamLink(val id: Int, val title: String, val quality: String, val audio: String, val mimeType: String? = null)
 internal data class FilmDetails(
     val film: Film,
     val links: List<StreamLink>,
@@ -98,7 +98,15 @@ internal class MovieApi(private val context: Context) {
         val saved = runCatching { request("/api/watchlist/$id") }.getOrNull()
         if (saved?.optBoolean("saved") == true) film = film.copy(watchStatus = saved.optString("status"), favorite = saved.optBoolean("is_favorite"))
         val links = json.optJSONArray("links").asObjects().map {
-            StreamLink(it.optInt("id"), it.optString("title"), it.optString("quality"), it.optString("audio_type"))
+            val sourceUrl = it.optString("url")
+            val extension = sourceUrl.substringBefore('?').substringBefore('#').substringAfterLast('.', "").lowercase()
+            val mimeType = when (extension) {
+                "mkv" -> androidx.media3.common.MimeTypes.VIDEO_MATROSKA
+                "mp4", "m4v" -> androidx.media3.common.MimeTypes.VIDEO_MP4
+                "webm" -> androidx.media3.common.MimeTypes.VIDEO_WEBM
+                else -> null
+            }
+            StreamLink(it.optInt("id"), it.optString("title"), it.optString("quality"), it.optString("audio_type"), mimeType)
         }
         val awards = json.optJSONArray("awards").asObjects().map {
             "${it.optString("name")} • ${it.optString("category")} (${it.optString("year")})"
