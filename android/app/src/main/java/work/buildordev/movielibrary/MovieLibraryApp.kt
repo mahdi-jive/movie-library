@@ -586,34 +586,82 @@ private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val cookie = remember { SessionStore.read(context) }
     val stream = BASE_URL + "/api/v1/films/" + film.id + "/stream/" + link.id
-    var playbackError by remember { mutableStateOf("") }
-    val exoPlayer = remember(stream) {
-        val source = DefaultHttpDataSource.Factory()
-            .setConnectTimeoutMs(15_000).setReadTimeoutMs(30_000).setAllowCrossProtocolRedirects(true)
-            .setDefaultRequestProperties(if (cookie.isNullOrBlank()) emptyMap() else mapOf("Cookie" to cookie))
-        val buffer = DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 60_000, 1_500, 3_000).build()
-        ExoPlayer.Builder(context).setLoadControl(buffer).setMediaSourceFactory(DefaultMediaSourceFactory(source)).build().apply {
-            setMediaItem(MediaItem.fromUri(stream))
-            playWhenReady = true
-            addListener(object : Player.Listener {
-                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                    playbackError = "پخش ناموفق بود؛ ممکن است میزبان فایل موقتاً در دسترس نباشد."
-                }
-            })
-            prepare()
+    var playbackError by remember(stream) { mutableStateOf("") }
+    var retry by remember(stream) { mutableIntStateOf(0) }
+    val exoPlayer = remember(stream, retry) {
+        val headers = buildMap {
+            put("Accept", "*/*")
+            if (!cookie.isNullOrBlank()) put("Cookie", cookie)
         }
+        val source = DefaultHttpDataSource.Factory()
+            .setUserAgent("MovieLibrary-Android")
+            .setConnectTimeoutMs(20_000)
+            .setReadTimeoutMs(45_000)
+            .setAllowCrossProtocolRedirects(true)
+            .setDefaultRequestProperties(headers)
+        val buffer = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 60_000, 1_500, 3_000)
+            .build()
+        ExoPlayer.Builder(context)
+            .setLoadControl(buffer)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(source))
+            .build()
+            .apply {
+                val mediaItem = MediaItem.Builder()
+                    .setUri(stream)
+                    .apply { link.mimeType?.let { setMimeType(it) } }
+                    .build()
+                setMediaItem(mediaItem)
+                playWhenReady = true
+                addListener(object : Player.Listener {
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        val causes = generateSequence(error as Throwable?) { it.cause }
+                            .take(4)
+                            .mapNotNull { cause -> cause.message?.takeIf { it.isNotBlank() }?.take(180) }
+                            .distinct()
+                            .joinToString(" | ")
+                        playbackError = buildString {
+                            append("خطای پخش: ")
+                            append(error.errorCodeName)
+                            append(" (")
+                            append(error.errorCode)
+                            append(")")
+                            if (causes.isNotBlank()) append(" — ").append(causes)
+                        }
+                    }
+                })
+                prepare()
+            }
     }
     DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(Modifier.fillMaxWidth().background(Panel).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = back) { Icon(Icons.Default.ArrowBack, null, tint = MainText) }
-            Column { Text(film.title, color = MainText, fontWeight = FontWeight.Bold, maxLines = 1); Text(link.title + " • " + link.quality, color = Muted, fontSize = 10.sp) }
+            Column(Modifier.weight(1f)) {
+                Text(film.title, color = MainText, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(link.title + " • " + link.quality, color = Muted, fontSize = 10.sp)
+            }
         }
         AndroidView(factory = { ctx ->
-            PlayerView(ctx).apply { player = exoPlayer; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; useController = true; setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING) }
+            PlayerView(ctx).apply {
+                player = exoPlayer
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                useController = true
+                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+            }
         }, modifier = Modifier.fillMaxWidth().weight(1f))
-        if (playbackError.isNotBlank()) Text(playbackError, color = Red, modifier = Modifier.padding(14.dp), fontSize = 12.sp)
-        Text("پخش از مسیر امن سایت • پشتیبانی از Range و جابه‌جایی در ویدئو", color = Muted, modifier = Modifier.padding(14.dp), fontSize = 10.sp)
+        if (playbackError.isNotBlank()) {
+            Column(Modifier.fillMaxWidth().background(Red.copy(alpha = .10f)).padding(14.dp)) {
+                Text(playbackError, color = Red, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = { playbackError = ""; retry++ }) {
+                    Icon(Icons.Default.Refresh, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("تلاش دوباره")
+                }
+            }
+        }
+        Text("پخش از مسیر امن سایت • انتقال درخواست‌های Range برای جابه‌جایی در ویدئو", color = Muted, modifier = Modifier.padding(14.dp), fontSize = 10.sp)
     }
 }
 
