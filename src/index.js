@@ -1,5 +1,5 @@
 import { api } from "./routes/api.js";
-import { githubAuth, emailPasswordAuth, emailPasswordRegister, accountManagement } from "./services/auth.js";
+import { githubAuth, githubMobileExchange, emailPasswordAuth, emailPasswordRegister, accountManagement } from "./services/auth.js";
 import { json } from "./lib/http.js";
 import { OPENAPI } from "./openapi.js";
 
@@ -45,6 +45,7 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204 });
     if (url.pathname === "/auth/email") return emailPasswordAuth(request, env);
+    if (url.pathname === "/auth/github/mobile/exchange") return githubMobileExchange(request, env);
     if (url.pathname === "/auth/register") return emailPasswordRegister(request, env);
     if (url.pathname === "/api/account") return accountManagement(request, env);
     if (url.pathname === "/auth/github" || url.pathname === "/auth/github/callback") {
