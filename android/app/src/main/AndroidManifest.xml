@@ -3,6 +3,8 @@
     <application
         android:allowBackup="false"
         android:fullBackupContent="false"
+        android:icon="@drawable/ic_launcher"
+        android:roundIcon="@drawable/ic_launcher"
         android:label="Movie Library"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar"
