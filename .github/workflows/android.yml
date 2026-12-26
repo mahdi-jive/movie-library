@@ -1,4 +1,4 @@
-name: Android APK
+name: Android Release APK
 on:
   workflow_dispatch:
   push:
@@ -22,12 +22,12 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
-      - name: Run Android unit tests and build debug APK
+      - name: Run Android unit tests and build release APK
         working-directory: android
-        run: gradle testDebugUnitTest assembleDebug
-      - name: Upload installable debug APK
+        run: gradle testReleaseUnitTest assembleRelease
+      - name: Upload installable release APK
         uses: actions/upload-artifact@v4
         with:
-          name: movie-library-android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 30
+          name: movie-library-android-release
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 90
