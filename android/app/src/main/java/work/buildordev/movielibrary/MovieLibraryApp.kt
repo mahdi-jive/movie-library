@@ -1,5 +1,6 @@
 package work.buildordev.movielibrary
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -137,6 +138,10 @@ internal fun MovieLibraryApp() {
         if (signedIn && tab == Tab.Collections) runCatching { collections = api.collections() }
     }
     LaunchedEffect(toast) { if (toast.isNotBlank()) { delay(2200); toast = "" } }
+
+    BackHandler(enabled = playing != null || detail != null || activeCollection != null) {
+        when { playing != null -> playing = null; detail != null -> detail = null; activeCollection != null -> activeCollection = null }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Purple, secondary = Teal, background = Bg, surface = Panel, onBackground = MainText, onSurface = MainText, error = Red)) {
         Surface(Modifier.fillMaxSize(), color = Bg) {
