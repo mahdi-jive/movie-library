@@ -48,7 +48,7 @@ export default {
     if (url.pathname === "/auth/github/mobile/exchange") return githubMobileExchange(request, env);
     if (url.pathname === "/auth/register") return emailPasswordRegister(request, env);
     if (url.pathname === "/api/account") return accountManagement(request, env);
-    if (url.pathname === "/auth/github" || url.pathname === "/auth/github/callback") {
+    if (url.pathname === "/auth/github" || url.pathname === "/auth/github/mobile" || url.pathname === "/auth/github/callback") {
       const authResponse = await githubAuth(request, env, url);
       if (authResponse) return authResponse;
     }
