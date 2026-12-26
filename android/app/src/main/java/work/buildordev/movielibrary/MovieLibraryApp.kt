@@ -300,7 +300,7 @@ internal fun MovieLibraryApp(githubAuthCode: String? = null, onGithubAuthCodeHan
 
 @Composable
 private fun Header(signedIn: Boolean, login: () -> Unit, refresh: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF211A3F), Color(0xFF112B3C)))).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF2B1D18), Color(0xFF17212B)))).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("MOVIE LIBRARY", color = Teal, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, letterSpacing = 2.sp)
             Text("سینما، همیشه همراه تو", color = MainText, fontSize = 19.sp, fontWeight = FontWeight.Bold)
@@ -322,7 +322,7 @@ private fun DiscoverPage(
     val moods = listOf("mind" to "ذهنی", "adrenaline" to "هیجان", "mystery" to "معمایی", "dark" to "تاریک", "inspiring" to "الهام‌بخش", "adventure" to "ماجراجویی")
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF39265F), Color(0xFF15434B)))).padding(18.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF6D3820), Color(0xFF3B2028), Color(0xFF172B35)))).padding(18.dp)) {
                 Text("پیشنهاد هوشمند", color = Teal, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 Text("امشب چی ببینیم؟", color = MainText, fontWeight = FontWeight.ExtraBold, fontSize = 25.sp)
                 Text("انتخابی بر اساس سلیقه و سابقه تماشای تو", color = Muted, fontSize = 12.sp)
@@ -395,17 +395,45 @@ private fun BrowsePage(
 
 @Composable
 private fun HorizontalFilm(film: Film, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Panel).clickable(onClick = onClick).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (film.image != null) AsyncImage(film.image, film.title, Modifier.size(78.dp, 106.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
-        else Box(Modifier.size(78.dp, 106.dp).clip(RoundedCornerShape(12.dp)).background(Raised), contentAlignment = Alignment.Center) { Icon(Icons.Default.Movie, null, tint = Purple, modifier = Modifier.size(34.dp)) }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Brush.horizontalGradient(listOf(Panel, Color(0xFF1B202B))))
+            .clickable(onClick = onClick)
+            .padding(9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(88.dp, 120.dp).clip(RoundedCornerShape(14.dp))) {
+            if (film.image != null) {
+                AsyncImage(film.image, film.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Box(Modifier.fillMaxSize().background(Raised), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Movie, null, tint = Purple, modifier = Modifier.size(36.dp))
+                }
+            }
+            Box(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .88f))))
+                    .padding(horizontal = 7.dp, vertical = 6.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Icon(Icons.Default.Star, null, tint = Purple, modifier = Modifier.size(13.dp))
+                    Text(film.rating, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                }
+            }
+        }
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(film.title, color = MainText, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(film.original, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(film.year.toString() + " • IMDb " + film.rating, color = Teal, fontSize = 12.sp)
-            if (film.genres.isNotEmpty()) Text(film.genres.take(3).joinToString(" • "), color = Muted, fontSize = 10.sp, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Surface(color = Purple.copy(alpha = .16f), shape = RoundedCornerShape(7.dp)) {
+                    Text(film.year.toString(), color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
+                }
+                if (film.genres.isNotEmpty()) Text(film.genres.take(2).joinToString(" • "), color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
-        Icon(Icons.Default.ChevronRight, null, tint = Muted)
+        Icon(Icons.Default.ChevronRight, null, tint = Muted, modifier = Modifier.size(21.dp))
     }
 }
 
@@ -475,7 +503,7 @@ private fun CollectionDetail(collection: MovieCollection, films: List<Film>, bac
 private fun AccountPage(signedIn: Boolean, user: JSONObject?, permissions: Set<String>, login: () -> Unit, logout: () -> Unit) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF35275E), Color(0xFF14424C)))).padding(20.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF58351F), Color(0xFF202C37)))).padding(20.dp)) {
                 Icon(Icons.Default.AccountCircle, null, tint = Teal, modifier = Modifier.size(46.dp))
                 Text(if (signedIn) user?.optString("display_name", "کاربر") ?: "کاربر" else "به Movie Library خوش آمدید", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Text(if (signedIn) user?.optString("email", "") ?: "" else "ورود کنید تا فهرست و پیشنهادهای شما همگام شود.", color = Muted, fontSize = 12.sp)
