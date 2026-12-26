@@ -166,11 +166,11 @@ async function githubAuth(request, env, url) {
   if(!redirectUri) return authFailure("نشانی بازگشت OAuth تنظیم نشده است.",503);
   const appOrigin=new URL(redirectUri).origin;
   const clearState="gh_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/auth/github; Max-Age=0";
-  if(url.pathname==="/auth/github" && request.method==="GET") {
+  if((url.pathname==="/auth/github" || url.pathname==="/auth/github/mobile") && request.method==="GET") {
     if(!clientId || !clientSecret) return authFailure("تنظیمات ورود GitHub کامل نیست.",503);
     const rate=await checkLoginRateLimit(request,env);
     if(!rate.allowed) return authFailure("تعداد درخواست‌های ورود بیش از حد مجاز است. کمی بعد دوباره تلاش کنید.",429,{"retry-after":String(rate.retryAfter)});
-    const state=randomToken();
+    const state=(url.pathname==="/auth/github/mobile"?"mobile.":"")+randomToken();
     const authorize=new URL("https://github.com/login/oauth/authorize");
     authorize.searchParams.set("client_id",clientId);
     authorize.searchParams.set("redirect_uri",redirectUri);
@@ -222,11 +222,20 @@ async function githubAuth(request, env, url) {
         const memberRole=await env.DB.prepare("SELECT id FROM roles WHERE name='Member'").first();
         if(memberRole) await env.DB.prepare("INSERT OR IGNORE INTO user_roles(user_id,role_id) VALUES(?,?)").bind(account.id,memberRole.id).run();
       }
-      const now=Math.floor(Date.now()/1000), sessionToken=randomToken()+randomToken();
+      const now=Math.floor(Date.now()/1000);
       await env.DB.prepare("DELETE FROM sessions WHERE expires_at<=?").bind(now).run();
+      await env.DB.prepare("DELETE FROM mobile_auth_codes WHERE expires_at<=?").bind(now).run();
       await env.DB.prepare("DELETE FROM auth_rate_limits WHERE updated_at<?").bind(now-172800).run();
-      await env.DB.prepare("INSERT INTO sessions(id,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await hash(sessionToken),account.id,now+86400,now).run();
       await env.DB.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)").bind("github_login:"+String(githubUser.id||"unknown")).run();
+      if(expected.startsWith("mobile.")) {
+        const mobileCode=randomToken();
+        await env.DB.prepare("INSERT INTO mobile_auth_codes(code_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await hash(mobileCode),account.id,now+180,now).run();
+        const responseHeaders=new Headers({"location":"movielibrary://auth/callback?code="+encodeURIComponent(mobileCode),"cache-control":"no-store"});
+        responseHeaders.append("set-cookie",clearState);
+        return new Response(null,{status:302,headers:responseHeaders});
+      }
+      const sessionToken=randomToken()+randomToken();
+      await env.DB.prepare("INSERT INTO sessions(id,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await hash(sessionToken),account.id,now+86400,now).run();
       const responseHeaders=new Headers({"location":appOrigin+"/","cache-control":"no-store"});
       responseHeaders.append("set-cookie",clearState);
       responseHeaders.append("set-cookie","ml_session="+sessionToken+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400");
@@ -239,6 +248,26 @@ async function githubAuth(request, env, url) {
 }
 
 
+
+async function githubMobileExchange(request, env) {
+  const fail=(message,status=400)=>json({error:message},status);
+  if(request.method!=="POST") return fail("روش درخواست پشتیبانی نمی‌شود.",405);
+  if(request.headers.get("Origin")!==new URL(request.url).origin) return fail("درخواست نامعتبر است.",403);
+  const body=await request.json().catch(()=>null);
+  const code=typeof body?.code==="string"?body.code:"";
+  if(!/^[A-Za-z0-9_-]{32,128}$/.test(code)) return fail("کد ورود معتبر نیست.",400);
+  const now=Math.floor(Date.now()/1000);
+  const redeemed=await env.DB.prepare("DELETE FROM mobile_auth_codes WHERE code_hash=? AND expires_at>? RETURNING user_id").bind(await hash(code),now).first();
+  if(!redeemed?.user_id) return fail("کد ورود منقضی یا قبلاً استفاده شده است. دوباره وارد شوید.",401);
+  const sessionToken=randomToken()+randomToken();
+  await env.DB.prepare("DELETE FROM sessions WHERE expires_at<=?").bind(now).run();
+  await env.DB.prepare("INSERT INTO sessions(id,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await hash(sessionToken),redeemed.user_id,now+86400,now).run();
+  return new Response(JSON.stringify({authenticated:true}),{status:200,headers:{
+    "content-type":"application/json; charset=utf-8",
+    "cache-control":"no-store",
+    "set-cookie":"ml_session="+sessionToken+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400"
+  }});
+}
 
 async function accountManagement(request, env) {
   const fail=(message,status=400)=>json({error:message},status);
@@ -271,4 +300,4 @@ async function accountManagement(request, env) {
   return json({ok:true,message:existing?"رمز عبور با موفقیت تغییر کرد.":"رمز عبور با موفقیت تعیین شد."});
 }
 
-export { hash, currentUser, authenticatedUser, can, cookieValue, randomToken, authFailure, checkLoginRateLimit, emailPasswordAuth, emailPasswordRegister, githubAuth, accountManagement };
+export { hash, currentUser, authenticatedUser, can, cookieValue, randomToken, authFailure, checkLoginRateLimit, emailPasswordAuth, emailPasswordRegister, githubAuth, githubMobileExchange, accountManagement };
