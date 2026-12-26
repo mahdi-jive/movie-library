@@ -644,12 +644,11 @@ private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
         }
         AndroidView(factory = { ctx ->
             PlayerView(ctx).apply {
-                player = exoPlayer
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 useController = true
                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
             }
-        }, modifier = Modifier.fillMaxWidth().weight(1f))
+        }, update = { view -> view.player = exoPlayer }, modifier = Modifier.fillMaxWidth().weight(1f))
         if (playbackError.isNotBlank()) {
             Column(Modifier.fillMaxWidth().background(Red.copy(alpha = .10f)).padding(14.dp)) {
                 Text(playbackError, color = Red, fontSize = 12.sp)
