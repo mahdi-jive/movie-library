@@ -94,7 +94,9 @@ internal class MovieApi(private val context: Context) {
 
     suspend fun details(id: Int): FilmDetails {
         val json = request("/api/v1/films/$id")
-        val film = json.toFilm()
+        var film = json.toFilm()
+        val saved = runCatching { request("/api/watchlist/$id") }.getOrNull()
+        if (saved?.optBoolean("saved") == true) film = film.copy(watchStatus = saved.optString("status"), favorite = saved.optBoolean("is_favorite"))
         val links = json.optJSONArray("links").asObjects().map {
             StreamLink(it.optInt("id"), it.optString("title"), it.optString("quality"), it.optString("audio_type"))
         }
