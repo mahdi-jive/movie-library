@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import coil.compose.AsyncImage
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -107,7 +108,7 @@ fun MovieApp() {
                         items(films.filter{it.title.contains(search,true)||it.original.contains(search,true)}) { f ->
                             Card(Modifier.fillMaxWidth().clickable { selected=f; scope.launch { links=emptyList(); try { val x=JSONObject(request("/api/v1/films/${f.id}")); val a=x.optJSONArray("links")?:JSONArray(); links=(0 until a.length()).map{val l=a.getJSONObject(it);StreamLink(l.optInt("id"),l.optString("title"),l.optString("quality"),l.optString("audio_type"))} } catch(e:Exception){error=e.message?:"خطا"} } },shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=panel)) {
                                 Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
-                                    Box(Modifier.size(58.dp).background(Color(0xFF29344A),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){Text("▶",color=accent,fontSize=22.sp)}
+                                    if(f.image!=null) AsyncImage(model=f.image,contentDescription=f.title,modifier=Modifier.size(width=76.dp,height=104.dp).background(Color(0xFF29344A),RoundedCornerShape(12.dp))) else Box(Modifier.size(width=76.dp,height=104.dp).background(Color(0xFF29344A),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){Text("▶",color=accent,fontSize=22.sp)}
                                     Spacer(Modifier.width(13.dp)); Column(Modifier.weight(1f)){Text(f.title,color=ink,fontWeight=FontWeight.Bold,fontSize=17.sp);Text(f.original,color=Color.LightGray,fontSize=12.sp);Text("${f.year}  •  IMDb ${f.rating}",color=accent,fontSize=12.sp)}
                                     Text("جزئیات  ›",color=Color.LightGray,fontSize=12.sp)
                                 }
