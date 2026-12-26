@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -125,7 +127,7 @@ fun MovieApp() {
 private fun VideoScreen(film:Film,link:StreamLink,onBack:()->Unit) {
     val context= androidx.compose.ui.platform.LocalContext.current
     val url="$BASE/api/v1/films/${film.id}/stream/${link.id}"
-    val player= remember(url) { ExoPlayer.Builder(context).build().apply { val cookie=CookieManager.getInstance().getCookie(BASE); val item=MediaItem.Builder().setUri(url).setHttpRequestHeaders(if(cookie.isNullOrBlank()) emptyMap() else mapOf("Cookie" to cookie)).build(); setMediaItem(item); prepare(); playWhenReady=true } }
+    val player= remember(url) { val cookie=CookieManager.getInstance().getCookie(BASE); val factory=DefaultHttpDataSource.Factory().setDefaultRequestProperties(if(cookie.isNullOrBlank()) emptyMap() else mapOf("Cookie" to cookie)); ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(factory)).build().apply { setMediaItem(MediaItem.fromUri(url)); prepare(); playWhenReady=true } }
     DisposableEffect(player){onDispose{player.release()}}
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){ IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,null,tint=Color.White)}; Text(film.title,color=Color.White,fontWeight=FontWeight.Bold) }
