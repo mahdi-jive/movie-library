@@ -40,7 +40,7 @@ internal data class FilmDetails(
     val similar: List<Film>
 )
 internal data class MoviePage(val items: List<Film>, val total: Int, val page: Int, val totalPages: Int)
-internal data class MovieCollection(val id: Int, val title: String, val description: String, val isPublic: Boolean, val slug: String, val count: Int)
+internal data class MovieCollection(val id: Int, val title: String, val description: String, val isPublic: Boolean, val slug: String, val count: Int)\ninternal data class CollectionDetails(val collection: MovieCollection, val films: List<Film>)
 
 internal class MovieApi(private val context: Context) {
     private fun cookie(): String? = SessionStore.read(context)
@@ -126,7 +126,7 @@ internal class MovieApi(private val context: Context) {
     suspend fun collections(): List<MovieCollection> = request("/api/collections").optJSONArray("items").asObjects().map {
         MovieCollection(it.optInt("id"), it.optString("title"), it.optString("description"), it.optInt("is_public") == 1, it.optString("slug"), it.optInt("film_count"))
     }
-    suspend fun createCollection(title: String, description: String) {
+    suspend fun collectionFilms(id: Int): List<Film> = request("/api/collections/$id").optJSONObject("collection")?.films("films") ?: emptyList()\n    suspend fun createCollection(title: String, description: String) {
         request("/api/collections", "POST", JSONObject().put("title", title).put("description", description).put("is_public", false))
     }
     suspend fun addToCollection(collectionId: Int, filmId: Int) {
