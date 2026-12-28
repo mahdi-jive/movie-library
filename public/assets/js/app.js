@@ -439,7 +439,7 @@ async function toggleCardWatched(button){
  try{
   const response=await fetch('/api/watchlist/'+encodeURIComponent(id),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({status:watched?'planned':'watched'})});
   const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'ثبت وضعیت تماشا ناموفق بود');
-  if(watched){watchedWatchlistIds.delete(id);rememberLocalRecommendationState(id,false)}else{watchedWatchlistIds.add(id);rememberLocalRecommendationState(id,true)}
+  if(watched){watchedWatchlistIds.delete(id);}else{watchedWatchlistIds.add(id);}
   document.querySelectorAll('[data-card-watched="'+id+'"]').forEach(item=>paintCardWatched(item,!watched));
   const status=$('#my-watchlist-status');if(status)status.textContent=watched?'وضعیت تماشا برداشته شد.':'فیلم به فهرست تماشا‌شده‌ها اضافه شد.';
   if(!$('#watchlist-view').classList.contains('hidden'))await loadMyWatchlist();
@@ -452,7 +452,7 @@ async function toggleCardBookmark(button){
  try{
   const response=await fetch('/api/watchlist/'+encodeURIComponent(id),saved?{method:'DELETE'}:{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({status:'planned'})});
   const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'ذخیره در فهرست «می‌خواهم ببینم» ناموفق بود');
-  if(saved){savedWatchlistIds.delete(id);rememberLocalRecommendationState(id,false)}else{savedWatchlistIds.add(id);rememberLocalRecommendationState(id,true)}paintCardBookmark(button,!saved);
+  if(saved){savedWatchlistIds.delete(id);}else{savedWatchlistIds.add(id);}paintCardBookmark(button,!saved);
   const status=$('#my-watchlist-status');if(status)status.textContent=saved?'فیلم از فهرست «می‌خواهم ببینم» حذف شد.':'فیلم به فهرست «می‌خواهم ببینم» اضافه شد.';
   if(!$('#watchlist-view').classList.contains('hidden'))await loadMyWatchlist();
  }catch(error){alert(error.message)}finally{button.disabled=false}
