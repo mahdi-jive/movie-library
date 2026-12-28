@@ -155,7 +155,7 @@ async function api(request, env, url) {
     try{target=new URL(link.url);if(!isSafeTarget(target))throw new Error("invalid");}
     catch{return streamError("نشانی منبع فایل معتبر نیست.",400);}
     const upstreamHeaders=new Headers();
-    // Mirror normal media-player request headers. Some file hosts reject the Worker's
+    // Mirror normal media-player request headers on the upstream request. Some file hosts reject the Worker's
     // default fetch identity even though the same URL works in MX Player/browser.
     upstreamHeaders.set("Accept","*/*");
     upstreamHeaders.set("Accept-Encoding","identity");
