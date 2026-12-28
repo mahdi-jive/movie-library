@@ -74,18 +74,20 @@ export async function runContentReview(env, requestedLimit = DEFAULT_BATCH_SIZE)
   const remaining = await env.DB.prepare(`
     SELECT COUNT(*) AS count FROM films f
     LEFT JOIN content_review_state s ON s.film_id=f.id
-    WHERE s.film_id IS NULL OR s.schema_version<>? OR s.content_hash IS NULL
+    WHERE (s.film_id IS NULL OR s.schema_version<>? OR s.content_hash IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM film_process_attempts a WHERE a.film_id=f.id AND a.process_key='content_review')
   `).bind(REVIEW_SCHEMA_VERSION).first();
 
   return { processed: reviewed, skipped, needs_attention: needsAttention, remaining: Number(remaining?.count || 0), schema_version: REVIEW_SCHEMA_VERSION };
 }
 
 export async function getContentReviewStatus(env) {
-  const [total, reviewed, needsAttention, pending, list] = await Promise.all([
+  const [total, reviewed, needsAttention, pending, failedAttempts, list] = await Promise.all([
     env.DB.prepare("SELECT COUNT(*) AS count FROM films").first(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM content_review_state WHERE status='reviewed' AND schema_version=?").bind(REVIEW_SCHEMA_VERSION).first(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM content_review_state WHERE status='needs_attention' AND schema_version=?").bind(REVIEW_SCHEMA_VERSION).first(),
-    env.DB.prepare("SELECT COUNT(*) AS count FROM films f LEFT JOIN content_review_state s ON s.film_id=f.id WHERE s.film_id IS NULL OR s.schema_version<>? OR s.content_hash IS NULL").bind(REVIEW_SCHEMA_VERSION).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM films f LEFT JOIN content_review_state s ON s.film_id=f.id WHERE (s.film_id IS NULL OR s.schema_version<>? OR s.content_hash IS NULL) AND NOT EXISTS (SELECT 1 FROM film_process_attempts a WHERE a.film_id=f.id AND a.process_key='content_review')").bind(REVIEW_SCHEMA_VERSION).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM film_process_attempts WHERE process_key='content_review' AND status='failed'").first(),
     env.DB.prepare(`
       SELECT f.id,f.title_fa,f.title_original,f.release_year,s.status,s.issues_json,s.checked_at
       FROM content_review_state s JOIN films f ON f.id=s.film_id
@@ -99,6 +101,7 @@ export async function getContentReviewStatus(env) {
     reviewed: Number(reviewed?.count || 0),
     needs_attention: Number(needsAttention?.count || 0),
     pending: Number(pending?.count || 0),
+    failed_attempts: Number(failedAttempts?.count || 0),
     items: (list.results || []).map(row => ({ ...row, issues: JSON.parse(row.issues_json || "[]") }))
   };
 }
