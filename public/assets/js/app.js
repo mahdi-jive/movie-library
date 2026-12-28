@@ -205,7 +205,7 @@ async function loadMyWatchlist(filter=watchlistFilter){
  try{
   const response=await fetch('/api/watchlist');const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'دریافت فهرست شخصی ناموفق بود');
-  savedWatchlistIds.clear();watchedWatchlistIds.clear();(data.items||[]).forEach(item=>{savedWatchlistIds.add(Number(item.id));if(item.watchlist_status==='watched')watchedWatchlistIds.add(Number(item.id))});
+  savedWatchlistIds.clear();watchedWatchlistIds.clear();(data.items||[]).forEach(item=>{if(item.watchlist_status==='planned')savedWatchlistIds.add(Number(item.id));if(item.watchlist_status==='watched')watchedWatchlistIds.add(Number(item.id))});
   document.querySelectorAll('[data-card-bookmark]').forEach(button=>paintCardBookmark(button,savedWatchlistIds.has(Number(button.dataset.cardBookmark))));
   document.querySelectorAll('[data-card-watched]').forEach(button=>paintCardWatched(button,watchedWatchlistIds.has(Number(button.dataset.cardWatched))));
   const items=(data.items||[]).filter(item=>filter==='all'||item.watchlist_status===filter);

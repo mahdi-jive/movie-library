@@ -264,9 +264,6 @@ async function api(request, env, url) {
           updated_at=CURRENT_TIMESTAMP
       `).bind(user.id,filmId,status,0).run();
       await env.DB.prepare("DELETE FROM user_film_recommendation_states WHERE user_id=? AND film_id=?").bind(user.id,filmId).run();
-      if(status==="watched" || status==="never"){
-        await env.DB.prepare("INSERT INTO user_film_recommendation_states(user_id,film_id,state) VALUES(?,?,?)").bind(user.id,filmId,status==="watched"?"seen":"never").run();
-      }
     }
     if(favorite!==undefined){
       await env.DB.prepare("UPDATE user_watchlist SET is_favorite=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND film_id=? AND status='watched'").bind(favorite?1:0,user.id,filmId).run();
@@ -442,7 +439,6 @@ async function api(request, env, url) {
         updated_at=CURRENT_TIMESTAMP
     `).bind(user.id,filmId,watchlistStatus).run();
     await env.DB.prepare("DELETE FROM user_film_recommendation_states WHERE user_id=? AND film_id=?").bind(user.id,filmId).run();
-    await env.DB.prepare("INSERT INTO user_film_recommendation_states(user_id,film_id,state) VALUES(?,?,?)").bind(user.id,filmId,state).run();
     return json({ok:true,state,watchlist_status:watchlistStatus});
   }
   const filmFeedbackPath=url.pathname.match(/^\/api\/films\/(\d+)\/(rating|comments)$/);
