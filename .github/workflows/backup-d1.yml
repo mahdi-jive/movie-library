@@ -1,8 +1,6 @@
 name: D1 Backup
 
 on:
-  schedule:
-    - cron: "15 3 * * *"
   workflow_dispatch:
 
 permissions:
