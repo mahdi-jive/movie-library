@@ -7,6 +7,7 @@ import android.os.Environment
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -420,8 +421,9 @@ private fun HorizontalFilm(film: Film, onClick: () -> Unit) {
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(Brush.horizontalGradient(listOf(Panel, Raised)))
+            .border(1.dp, Color.White.copy(alpha = .055f), RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(9.dp),
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(88.dp, 120.dp).clip(RoundedCornerShape(14.dp))) {
@@ -828,25 +830,55 @@ private fun AuthDialog(register: Boolean, mode: (Boolean) -> Unit, dismiss: () -
 
 @Composable
 private fun Section(title: String, subtitle: String = "") {
-    Column(Modifier.padding(bottom = 5.dp)) {
-        Text(title, color = MainText, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        if (subtitle.isNotBlank()) Text(subtitle, color = Muted, fontSize = 10.sp)
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.width(4.dp).height(if (subtitle.isBlank()) 22.dp else 34.dp)
+            .clip(RoundedCornerShape(4.dp)).background(Teal))
+        Spacer(Modifier.width(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = MainText, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+            if (subtitle.isNotBlank()) Text(subtitle, color = Muted, fontSize = 11.sp)
+        }
     }
 }
 
 @Composable
 private fun Empty(message: String, action: String? = null, onAction: (() -> Unit)? = null) {
-    Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Icon(Icons.Default.MovieFilter, null, tint = Purple, modifier = Modifier.size(40.dp))
-        Text(message, color = Muted, fontSize = 12.sp)
-        if (action != null && onAction != null) Button(onClick = onAction) { Text(action) }
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        color = Panel,
+        shape = RoundedCornerShape(22.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .05f))
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(11.dp)
+        ) {
+            Box(Modifier.size(64.dp).clip(RoundedCornerShape(22.dp)).background(Purple.copy(alpha = .13f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.MovieFilter, null, tint = Purple, modifier = Modifier.size(31.dp))
+            }
+            Text(message, color = Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (action != null && onAction != null) Button(onClick = onAction, shape = RoundedCornerShape(13.dp)) { Text(action) }
+        }
     }
 }
 
 @Composable
 private fun ErrorMessage(message: String, dismiss: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Red.copy(alpha = .12f)).padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(message, Modifier.weight(1f), color = Red, fontSize = 11.sp)
-        IconButton(onClick = dismiss, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Close, null, tint = Red) }
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+        color = Red.copy(alpha = .10f),
+        shape = RoundedCornerShape(14.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Red.copy(alpha = .22f))
+    ) {
+        Row(Modifier.padding(start = 12.dp, end = 5.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.WarningAmber, null, tint = Red, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(message, Modifier.weight(1f), color = MainText, fontSize = 11.sp)
+            IconButton(onClick = dismiss, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Close, null, tint = Red) }
+        }
     }
 }
