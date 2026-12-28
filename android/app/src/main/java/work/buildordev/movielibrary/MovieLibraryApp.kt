@@ -638,9 +638,9 @@ private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
             if (!cookie.isNullOrBlank()) put("Cookie", cookie)
         }
         val source = DefaultHttpDataSource.Factory()
-            .setUserAgent("MovieLibrary-Android")
+            .setUserAgent("Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
             .setConnectTimeoutMs(20_000)
-            .setReadTimeoutMs(45_000)
+            .setReadTimeoutMs(120_000)
             .setAllowCrossProtocolRedirects(true)
             .setDefaultRequestProperties(headers)
         val buffer = DefaultLoadControl.Builder()
