@@ -111,14 +111,6 @@ function renderRecommendation(film){
  $('#recommendation-planned').onclick=()=>saveRecommendationWatchlist(film.id);
  $('#recommendation-never').onclick=()=>saveRecommendationState(film.id,'never');
 }
-const localRecommendationStatesKey='movie-library:personal-recommendation-states';
-function readLocalRecommendationStates(){
- try{return new Set((JSON.parse(localStorage.getItem(localRecommendationStatesKey)||'[]')||[]).map(Number).filter(Number.isFinite))}
- catch{return new Set()}
-}
-function rememberLocalRecommendationState(filmId){
- try{const ids=readLocalRecommendationStates();ids.add(Number(filmId));localStorage.setItem(localRecommendationStatesKey,JSON.stringify([...ids]))}catch{}
-}
 async function loadGuestRecommendation(){
  const host=$('#recommendation-result');
  host.textContent='در حال انتخاب یک فیلم...';
@@ -126,8 +118,7 @@ async function loadGuestRecommendation(){
   const response=await fetch('/api/v1/films?page=1&pageSize=50&sort=imdb_rating_desc&compact=1',{cache:'no-store'});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'دریافت پیشنهاد فیلم ناموفق بود.');
-  const localStates=readLocalRecommendationStates();
-  const films=(data.items||[]).filter(film=>!localStates.has(Number(film.id)));
+  const films=data.items||[];
   if(!films.length){renderRecommendation(null);return}
   renderRecommendation(chooseRecommendation(films,getRecommendationHistory()));
  }catch(error){host.textContent=error.message}
@@ -146,13 +137,13 @@ async function loadRecommendation(){
 async function saveRecommendationWatchlist(filmId){
  if(!me?.authenticated){login.showModal();return}
  const buttons=$('#recommendation-result').querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
- try{const r=await fetch('/api/watchlist/'+encodeURIComponent(filmId),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({status:'planned'})}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'ذخیره در فهرست «بعداً می‌بینم» انجام نشد.');rememberLocalRecommendationState(filmId);await loadRecommendation()}catch(e){$('#recommendation-result').insertAdjacentHTML('beforeend','<p class="status">'+esc(e.message)+'</p>');buttons.forEach(b=>b.disabled=false)}
+ try{const r=await fetch('/api/watchlist/'+encodeURIComponent(filmId),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({status:'planned'})}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'ذخیره در فهرست «بعداً می‌بینم» انجام نشد.');await loadRecommendation()}catch(e){$('#recommendation-result').insertAdjacentHTML('beforeend','<p class="status">'+esc(e.message)+'</p>');buttons.forEach(b=>b.disabled=false)}
 }
 async function saveRecommendationState(filmId,state){
  if(!me?.authenticated){login.showModal();return}
  if(!me.permissions?.includes('recommendations.use')){return}
  const buttons=$('#recommendation-result').querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
- try{const r=await fetch('/api/recommendations/'+filmId+'/state',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({state})}),d=await r.json();if(!r.ok)throw new Error(d.error||'ذخیره انتخاب انجام نشد.');rememberLocalRecommendationState(filmId);await loadRecommendation()}catch(e){$('#recommendation-result').insertAdjacentHTML('beforeend','<p class="status">'+esc(e.message)+'</p>');buttons.forEach(b=>b.disabled=false)}
+ try{const r=await fetch('/api/recommendations/'+filmId+'/state',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({state})}),d=await r.json();if(!r.ok)throw new Error(d.error||'ذخیره انتخاب انجام نشد.');await loadRecommendation()}catch(e){$('#recommendation-result').insertAdjacentHTML('beforeend','<p class="status">'+esc(e.message)+'</p>');buttons.forEach(b=>b.disabled=false)}
 }
 $('#recommendation-result').addEventListener('click',event=>{const link=event.target.closest('[data-open-film]');if(!link)return;event.preventDefault();writePublicUrl(true,link.dataset.openFilm);loadPublic()});
 $('#recommendation-skip-top').onclick=async()=>{if(currentRecommendation&&me?.authenticated&&me.permissions?.includes('recommendations.use'))await saveRecommendationState(currentRecommendation.id,'skipped');else await loadGuestRecommendation()};
@@ -448,7 +439,7 @@ async function toggleCardWatched(button){
  try{
   const response=await fetch('/api/watchlist/'+encodeURIComponent(id),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({status:watched?'planned':'watched'})});
   const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'ثبت وضعیت تماشا ناموفق بود');
-  if(watched)watchedWatchlistIds.delete(id);else watchedWatchlistIds.add(id);
+  if(watched){watchedWatchlistIds.delete(id);rememberLocalRecommendationState(id,false)}else{watchedWatchlistIds.add(id);rememberLocalRecommendationState(id,true)}
   document.querySelectorAll('[data-card-watched="'+id+'"]').forEach(item=>paintCardWatched(item,!watched));
   const status=$('#my-watchlist-status');if(status)status.textContent=watched?'وضعیت تماشا برداشته شد.':'فیلم به فهرست تماشا‌شده‌ها اضافه شد.';
   if(!$('#watchlist-view').classList.contains('hidden'))await loadMyWatchlist();
@@ -461,7 +452,7 @@ async function toggleCardBookmark(button){
  try{
   const response=await fetch('/api/watchlist/'+encodeURIComponent(id),saved?{method:'DELETE'}:{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({status:'planned'})});
   const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'ذخیره در فهرست «می‌خواهم ببینم» ناموفق بود');
-  if(saved)savedWatchlistIds.delete(id);else savedWatchlistIds.add(id);paintCardBookmark(button,!saved);
+  if(saved){savedWatchlistIds.delete(id);rememberLocalRecommendationState(id,false)}else{savedWatchlistIds.add(id);rememberLocalRecommendationState(id,true)}paintCardBookmark(button,!saved);
   const status=$('#my-watchlist-status');if(status)status.textContent=saved?'فیلم از فهرست «می‌خواهم ببینم» حذف شد.':'فیلم به فهرست «می‌خواهم ببینم» اضافه شد.';
   if(!$('#watchlist-view').classList.contains('hidden'))await loadMyWatchlist();
  }catch(error){alert(error.message)}finally{button.disabled=false}
