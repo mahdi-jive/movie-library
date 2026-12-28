@@ -241,7 +241,7 @@ async function api(request, env, url) {
     }
     if(request.method==="DELETE"){
       await env.DB.prepare("DELETE FROM user_watchlist WHERE user_id=? AND film_id=?").bind(user.id,filmId).run();
-      await env.DB.prepare("DELETE FROM user_film_recommendation_states WHERE user_id=? AND film_id=? AND state='never'").bind(user.id,filmId).run();
+      await env.DB.prepare("DELETE FROM user_film_recommendation_states WHERE user_id=? AND film_id=? AND state IN ('seen','never')").bind(user.id,filmId).run();
       return json({ok:true,saved:false});
     }
     const body=await request.json().catch(()=>null);
@@ -270,8 +270,8 @@ async function api(request, env, url) {
     if(status===undefined && favorite===undefined)return json({error:"هیچ تغییری ارسال نشده است."},400);
     if(status==="never"){
       await env.DB.prepare("INSERT INTO user_film_recommendation_states(user_id,film_id,state) VALUES(?,?,'never') ON CONFLICT(user_id,film_id) DO UPDATE SET state='never',updated_at=CURRENT_TIMESTAMP").bind(user.id,filmId).run();
-    }else{
-      await env.DB.prepare("DELETE FROM user_film_recommendation_states WHERE user_id=? AND film_id=? AND state='never'").bind(user.id,filmId).run();
+    }else if(status!==undefined){
+      await env.DB.prepare("DELETE FROM user_film_recommendation_states WHERE user_id=? AND film_id=? AND state IN ('seen','never')").bind(user.id,filmId).run();
     }
     const current=await env.DB.prepare("SELECT status,is_favorite FROM user_watchlist WHERE user_id=? AND film_id=?").bind(user.id,filmId).first();
     return json({ok:true,saved:true,status:current?.status||status,is_favorite:!!current?.is_favorite});
@@ -290,6 +290,13 @@ async function api(request, env, url) {
     if(!selected)return json({error:"حال‌وهوای انتخاب‌شده معتبر نیست."},400);
     const patterns=selected.patterns.map(value=>"%"+value.toLowerCase()+"%");
     const matchPlaceholders=patterns.map(()=> "LOWER(g.name) LIKE ?").join(" OR ");
+    const personalExclusion=user ? `AND NOT EXISTS (
+      SELECT 1 FROM user_watchlist w
+      WHERE w.user_id=? AND w.film_id=f.id AND w.status IN ('planned','watched','never')
+    ) AND NOT EXISTS (
+      SELECT 1 FROM user_film_recommendation_states s
+      WHERE s.user_id=? AND s.film_id=f.id AND s.state IN ('seen','never')
+    )` : "";
     const rows=await env.DB.prepare(`
       SELECT f.*,d.name AS director
       FROM films f
@@ -298,9 +305,10 @@ async function api(request, env, url) {
         SELECT 1 FROM film_genres fg JOIN genres g ON g.id=fg.genre_id
         WHERE fg.film_id=f.id AND (${matchPlaceholders})
       )
+      ${personalExclusion}
       ORDER BY RANDOM()
       LIMIT 12
-    `).bind(...patterns).all();
+    `).bind(...patterns,...(user?[user.id,user.id]:[])).all();
     return json({mood,label:selected.label,items:await hydrateFilmList(env.DB,rows.results||[])});
   }
   const similarFilmPath=url.pathname.match(/^\/api\/v1\/films\/(\d+)\/similar$/);
@@ -309,6 +317,13 @@ async function api(request, env, url) {
     if(!Number.isSafeInteger(filmId)||filmId<1)return json({error:"شناسه فیلم معتبر نیست."},400);
     const source=await env.DB.prepare("SELECT id,director_id FROM films WHERE id=?").bind(filmId).first();
     if(!source)return json({error:"فیلم پیدا نشد."},404);
+    const personalExclusion=user ? `AND NOT EXISTS (
+      SELECT 1 FROM user_watchlist w
+      WHERE w.user_id=? AND w.film_id=f.id AND w.status IN ('planned','watched','never')
+    ) AND NOT EXISTS (
+      SELECT 1 FROM user_film_recommendation_states s
+      WHERE s.user_id=? AND s.film_id=f.id AND s.state IN ('seen','never')
+    )` : "";
     const rows=await env.DB.prepare(`
       SELECT f.*,d.name AS director,
         (CASE WHEN ? IS NOT NULL AND f.director_id=? THEN 4 ELSE 0 END
@@ -322,9 +337,10 @@ async function api(request, env, url) {
         OR EXISTS(SELECT 1 FROM film_genres target JOIN film_genres source_genre ON source_genre.genre_id=target.genre_id WHERE target.film_id=f.id AND source_genre.film_id=?)
         OR EXISTS(SELECT 1 FROM film_actors target JOIN film_actors source_actor ON source_actor.actor_id=target.actor_id WHERE target.film_id=f.id AND source_actor.film_id=?)
       )
+      ${personalExclusion}
       ORDER BY similarity_score DESC,f.imdb_rating DESC,f.release_year DESC,f.id DESC
       LIMIT 8
-    `).bind(source.director_id,source.director_id,filmId,filmId,filmId,source.director_id,source.director_id,filmId,filmId).all();
+    `).bind(source.director_id,source.director_id,filmId,filmId,filmId,source.director_id,source.director_id,filmId,filmId,...(user?[user.id,user.id]:[])).all();
     return json({items:await hydrateFilmList(env.DB,rows.results||[]),source_film_id:filmId});
   }
   if(url.pathname==="/api/recommendations/next" && request.method==="GET"){
@@ -343,7 +359,7 @@ async function api(request, env, url) {
         )
         AND NOT EXISTS (
           SELECT 1 FROM user_watchlist w
-          WHERE w.user_id=? AND w.film_id=f.id AND w.status IN ('watched','never')
+          WHERE w.user_id=? AND w.film_id=f.id AND w.status IN ('planned','watched','never')
         )
         AND (?=0 OR f.id<>?)
       ),

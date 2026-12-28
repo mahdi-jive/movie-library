@@ -912,3 +912,12 @@ html { scroll-behavior: smooth; }
 @media(max-width:600px){.movie-card-actions{top:22px;right:22px}.movie-card-actions .card-bookmark,.movie-card-actions .card-watched{width:36px;height:36px}}
 
 /* Production deploy trigger: watched action on movie cards. */
+
+
+/* Keep paired card actions side-by-side; the legacy absolute bookmark rule must not stack them. */
+#public-view .movie-card-actions{top:12px;right:12px;display:flex;align-items:center;gap:6px;}
+#public-view .movie-card-actions .card-bookmark,
+#public-view .movie-card-actions .card-watched{position:static;inset:auto;flex:0 0 30px;width:30px;min-width:30px;height:30px;min-height:30px;padding:0;}
+#public-view .movie-card-actions .card-bookmark svg,
+#public-view .movie-card-actions .card-watched svg{width:15px;height:15px;}
+@media(max-width:600px){#public-view .movie-card-actions{top:10px;right:10px;gap:5px;}}
