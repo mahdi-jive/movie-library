@@ -31,7 +31,7 @@ internal data class Film(
     val ratingCount: Int = 0
 )
 
-internal data class StreamLink(val id: Int, val title: String, val quality: String, val audio: String, val mimeType: String? = null)
+internal data class StreamLink(val id: Int, val title: String, val quality: String, val audio: String, val mimeType: String? = null, val sourceUrl: String)
 internal data class FilmDetails(
     val film: Film,
     val links: List<StreamLink>,
@@ -106,7 +106,7 @@ internal class MovieApi(private val context: Context) {
                 "webm" -> androidx.media3.common.MimeTypes.VIDEO_WEBM
                 else -> null
             }
-            StreamLink(it.optInt("id"), it.optString("title"), it.optString("quality"), it.optString("audio_type"), mimeType)
+            StreamLink(it.optInt("id"), it.optString("title"), it.optString("quality"), it.optString("audio_type"), mimeType, sourceUrl)
         }
         val awards = json.optJSONArray("awards").asObjects().map {
             "${it.optString("name")} • ${it.optString("category")} (${it.optString("year")})"
