@@ -3,5 +3,6 @@
     <base-config cleartextTrafficPermitted="false" />
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="true">cdnzo.com</domain>
+        <domain>peer.sn1.cdnzo.com</domain>
     </domain-config>
 </network-security-config>
