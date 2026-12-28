@@ -9,6 +9,7 @@ import {
 class FakeD1 {
   constructor() { this.rows = new Map(); }
   prepare(sql) {
+    const rows = this.rows;
     let values = [];
     return {
       bind(...args) { values = args; return this; },
@@ -16,12 +17,12 @@ class FakeD1 {
         const [filmId, processKey] = values;
         const key = filmId + ":" + processKey;
         if (sql.includes("INSERT INTO film_process_attempts")) {
-          if (this.rows.has(key)) return { meta: { changes: 0 } };
-          this.rows.set(key, { film_id: filmId, process_key: processKey, status: "attempted" });
+          if (rows.has(key)) return { meta: { changes: 0 } };
+          rows.set(key, { film_id: filmId, process_key: processKey, status: "attempted" });
           return { meta: { changes: 1 } };
         }
         if (sql.includes("UPDATE film_process_attempts")) {
-          const row = this.rows.get(key);
+          const row = rows.get(key);
           if (row) Object.assign(row, { status: values[0], last_error: values[1], result_json: values[2] });
           return { meta: { changes: row ? 1 : 0 } };
         }
