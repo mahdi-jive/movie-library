@@ -292,10 +292,10 @@ async function api(request, env, url) {
     const matchPlaceholders=patterns.map(()=> "LOWER(g.name) LIKE ?").join(" OR ");
     const personalExclusion=user ? `AND NOT EXISTS (
       SELECT 1 FROM user_watchlist w
-      WHERE w.user_id=? AND w.film_id=f.id AND w.status IN ('planned','watched','never')
+      WHERE w.user_id=? AND w.film_id=f.id AND LOWER(TRIM(COALESCE(w.status,''))) IN ('planned','watched','never','seen','viewed')
     ) AND NOT EXISTS (
       SELECT 1 FROM user_film_recommendation_states s
-      WHERE s.user_id=? AND s.film_id=f.id AND s.state IN ('seen','never')
+      WHERE s.user_id=? AND s.film_id=f.id AND LOWER(TRIM(COALESCE(s.state,''))) IN ('seen','watched','viewed','never')
     )` : "";
     const rows=await env.DB.prepare(`
       SELECT f.*,d.name AS director
@@ -319,10 +319,10 @@ async function api(request, env, url) {
     if(!source)return json({error:"فیلم پیدا نشد."},404);
     const personalExclusion=user ? `AND NOT EXISTS (
       SELECT 1 FROM user_watchlist w
-      WHERE w.user_id=? AND w.film_id=f.id AND w.status IN ('planned','watched','never')
+      WHERE w.user_id=? AND w.film_id=f.id AND LOWER(TRIM(COALESCE(w.status,''))) IN ('planned','watched','never','seen','viewed')
     ) AND NOT EXISTS (
       SELECT 1 FROM user_film_recommendation_states s
-      WHERE s.user_id=? AND s.film_id=f.id AND s.state IN ('seen','never')
+      WHERE s.user_id=? AND s.film_id=f.id AND LOWER(TRIM(COALESCE(s.state,''))) IN ('seen','watched','viewed','never')
     )` : "";
     const rows=await env.DB.prepare(`
       SELECT f.*,d.name AS director,
@@ -355,11 +355,11 @@ async function api(request, env, url) {
         WHERE NOT EXISTS (
           SELECT 1 FROM user_film_recommendation_states s
           WHERE s.user_id=? AND s.film_id=f.id
-            AND (s.state IN ('seen','never') OR (s.state='skipped' AND s.updated_at>=datetime('now','-30 days')))
+            AND (LOWER(TRIM(COALESCE(s.state,''))) IN ('seen','watched','viewed','never') OR (s.state='skipped' AND s.updated_at>=datetime('now','-30 days')))
         )
         AND NOT EXISTS (
           SELECT 1 FROM user_watchlist w
-          WHERE w.user_id=? AND w.film_id=f.id AND w.status IN ('planned','watched','never')
+          WHERE w.user_id=? AND w.film_id=f.id AND LOWER(TRIM(COALESCE(w.status,''))) IN ('planned','watched','never','seen','viewed')
         )
         AND (?=0 OR f.id<>?)
       ),
