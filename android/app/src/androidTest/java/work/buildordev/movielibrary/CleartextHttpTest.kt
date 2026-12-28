@@ -63,11 +63,12 @@ class CleartextHttpTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val completed = CountDownLatch(1)
         val playerError = AtomicReference<PlaybackException?>()
-        lateinit var player: ExoPlayer
+        val playerRef = AtomicReference<ExoPlayer?>()
 
         try {
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                player = ExoPlayer.Builder(context).build()
+                val player = ExoPlayer.Builder(context).build()
+                playerRef.set(player)
                 player.addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (playbackState == Player.STATE_READY) completed.countDown()
@@ -96,7 +97,7 @@ class CleartextHttpTest {
             }
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                if (::player.isInitialized) player.release()
+                playerRef.getAndSet(null)?.release()
             }
         }
     }
