@@ -1,3 +1,5 @@
+import { beginProcessAttempt, finishProcessAttempt } from "./process-attempts.js";
+
 const REVIEW_SCHEMA_VERSION = 1;
 const DEFAULT_BATCH_SIZE = 25;
 
@@ -36,37 +38,37 @@ export async function runContentReview(env, requestedLimit = DEFAULT_BATCH_SIZE)
     FROM films f
     LEFT JOIN directors d ON d.id=f.director_id
     LEFT JOIN content_review_state s ON s.film_id=f.id
-    WHERE s.film_id IS NULL OR s.schema_version<>? OR s.content_hash IS NULL
+    WHERE (s.film_id IS NULL OR s.schema_version<>? OR s.content_hash IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM film_process_attempts a WHERE a.film_id=f.id AND a.process_key='content_review')
     ORDER BY f.id
     LIMIT ?
   `).bind(REVIEW_SCHEMA_VERSION, limit).all();
 
   let reviewed = 0, needsAttention = 0;
+  let skipped = 0;
   for (const film of results) {
-    const content = {
-      title_fa: film.title_fa, title_original: film.title_original,
-      release_year: film.release_year, imdb_rating: film.imdb_rating,
-      director: film.director, country: film.country,
-      runtime_minutes: film.runtime_minutes, dubbed_fa: film.dubbed_fa,
-      synopsis: film.synopsis, tmdb_id: film.tmdb_id,
-      genres: film.genres || "", actors: film.actors || "",
-      has_genre: !!film.has_genre, has_actor: !!film.has_actor, has_image: !!film.has_image
-    };
-    const hash = await fingerprint(content);
-    const issues = issuesFor(film);
-    const status = issues.length ? "needs_attention" : "reviewed";
-    await env.DB.prepare(`
-      INSERT INTO content_review_state(film_id,schema_version,content_hash,status,issues_json,checked_at)
-      VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)
-      ON CONFLICT(film_id) DO UPDATE SET
-        schema_version=excluded.schema_version,
-        content_hash=excluded.content_hash,
-        status=excluded.status,
-        issues_json=excluded.issues_json,
-        checked_at=CURRENT_TIMESTAMP
-    `).bind(film.id, REVIEW_SCHEMA_VERSION, hash, status, JSON.stringify(issues)).run();
-    reviewed++;
-    if (issues.length) needsAttention++;
+    const claimed = await beginProcessAttempt(env.DB, film.id, "content_review");
+    if (!claimed) { skipped++; continue; }
+    try {
+      const content = {
+        title_fa: film.title_fa, title_original: film.title_original,
+        release_year: film.release_year, imdb_rating: film.imdb_rating,
+        director: film.director, country: film.country,
+        runtime_minutes: film.runtime_minutes, dubbed_fa: film.dubbed_fa,
+        synopsis: film.synopsis, tmdb_id: film.tmdb_id,
+        genres: film.genres || "", actors: film.actors || "",
+        has_genre: !!film.has_genre, has_actor: !!film.has_actor, has_image: !!film.has_image
+      };
+      const hash = await fingerprint(content);
+      const issues = issuesFor(film);
+      const status = issues.length ? "needs_attention" : "reviewed";
+      await env.DB.prepare("INSERT INTO content_review_state(film_id,schema_version,content_hash,status,issues_json,checked_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(film_id) DO UPDATE SET schema_version=excluded.schema_version,content_hash=excluded.content_hash,status=excluded.status,issues_json=excluded.issues_json,checked_at=CURRENT_TIMESTAMP").bind(film.id, REVIEW_SCHEMA_VERSION, hash, status, JSON.stringify(issues)).run();
+      await finishProcessAttempt(env.DB, film.id, "content_review", "completed", { result: { review_status: status, issues } });
+      reviewed++;
+      if (issues.length) needsAttention++;
+    } catch (error) {
+      await finishProcessAttempt(env.DB, film.id, "content_review", "failed", { error: error?.message || "Unexpected content review failure." });
+    }
   }
 
   const remaining = await env.DB.prepare(`
@@ -75,7 +77,7 @@ export async function runContentReview(env, requestedLimit = DEFAULT_BATCH_SIZE)
     WHERE s.film_id IS NULL OR s.schema_version<>? OR s.content_hash IS NULL
   `).bind(REVIEW_SCHEMA_VERSION).first();
 
-  return { processed: reviewed, needs_attention: needsAttention, remaining: Number(remaining?.count || 0), schema_version: REVIEW_SCHEMA_VERSION };
+  return { processed: reviewed, skipped, needs_attention: needsAttention, remaining: Number(remaining?.count || 0), schema_version: REVIEW_SCHEMA_VERSION };
 }
 
 export async function getContentReviewStatus(env) {
