@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
+  test-and-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +26,13 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
-      - name: Run Android unit tests and build release APK
+      - name: Run real HTTP instrumentation tests on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          script: cd android && gradle connectedDebugAndroidTest
+      - name: Run unit tests and build release APK
         working-directory: android
         run: gradle testReleaseUnitTest assembleRelease
       - name: Upload installable release APK
