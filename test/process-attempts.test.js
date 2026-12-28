@@ -14,16 +14,18 @@ class FakeD1 {
     return {
       bind(...args) { values = args; return this; },
       async run() {
-        const [filmId, processKey] = values;
-        const key = filmId + ":" + processKey;
         if (sql.includes("INSERT INTO film_process_attempts")) {
+          const [filmId, processKey] = values;
+          const key = filmId + ":" + processKey;
           if (rows.has(key)) return { meta: { changes: 0 } };
           rows.set(key, { film_id: filmId, process_key: processKey, status: "attempted" });
           return { meta: { changes: 1 } };
         }
         if (sql.includes("UPDATE film_process_attempts")) {
+          const [status, error, resultJson, filmId, processKey] = values;
+          const key = filmId + ":" + processKey;
           const row = rows.get(key);
-          if (row) Object.assign(row, { status: values[0], last_error: values[1], result_json: values[2] });
+          if (row) Object.assign(row, { status, last_error: error, result_json: resultJson });
           return { meta: { changes: row ? 1 : 0 } };
         }
         throw new Error("Unexpected SQL");
