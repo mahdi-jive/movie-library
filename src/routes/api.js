@@ -263,6 +263,10 @@ async function api(request, env, url) {
           is_favorite=CASE WHEN excluded.status='watched' THEN user_watchlist.is_favorite ELSE 0 END,
           updated_at=CURRENT_TIMESTAMP
       `).bind(user.id,filmId,status,0).run();
+      await env.DB.prepare("DELETE FROM user_film_recommendation_states WHERE user_id=? AND film_id=?").bind(user.id,filmId).run();
+      if(status==="watched" || status==="never"){
+        await env.DB.prepare("INSERT INTO user_film_recommendation_states(user_id,film_id,state) VALUES(?,?,?)").bind(user.id,filmId,status==="watched"?"seen":"never").run();
+      }
     }
     if(favorite!==undefined){
       await env.DB.prepare("UPDATE user_watchlist SET is_favorite=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND film_id=? AND status='watched'").bind(favorite?1:0,user.id,filmId).run();
@@ -270,11 +274,7 @@ async function api(request, env, url) {
       if(!saved || saved.status!=="watched")return json({error:"ابتدا وضعیت فیلم را «تماشا کرده‌ام» انتخاب کن."},400);
     }
     if(status===undefined && favorite===undefined)return json({error:"هیچ تغییری ارسال نشده است."},400);
-    if(status==="never"){
-      await env.DB.prepare("INSERT INTO user_film_recommendation_states(user_id,film_id,state) VALUES(?,?,'never') ON CONFLICT(user_id,film_id) DO UPDATE SET state='never',updated_at=CURRENT_TIMESTAMP").bind(user.id,filmId).run();
-    }else if(status!==undefined){
-      await env.DB.prepare("DELETE FROM user_film_recommendation_states WHERE user_id=? AND film_id=? AND state IN ('seen','never')").bind(user.id,filmId).run();
-    }
+
     const current=await env.DB.prepare("SELECT status,is_favorite FROM user_watchlist WHERE user_id=? AND film_id=?").bind(user.id,filmId).first();
     return json({ok:true,saved:true,status:current?.status||status,is_favorite:!!current?.is_favorite});
   }
