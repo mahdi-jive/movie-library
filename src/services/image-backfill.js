@@ -1,4 +1,5 @@
 import { tmdbRequest } from "./tmdb.js";
+import { beginProcessAttempt, finishProcessAttempt } from "./process-attempts.js";
 
 const DEFAULT_BATCH_SIZE = 5;
 const MAX_BATCH_SIZE = 10;
@@ -129,18 +130,41 @@ async function processFilm(env, film) {
   }
 }
 
+async function processTrackedFilm(env, film) {
+  const claimed = await beginProcessAttempt(env.DB, film.id, "image_backfill");
+  if (!claimed) return "skipped";
+  try {
+    const outcome = await processFilm(env, film);
+    const status = outcome === "done" ? "completed"
+      : outcome === "not_found" ? "not_found"
+      : outcome === "failed" ? "failed"
+      : "attempted";
+    await finishProcessAttempt(env.DB, film.id, "image_backfill", status, {
+      error: outcome === "failed" || outcome === "deferred" ? "Image backfill outcome: " + outcome : null,
+      result: { outcome }
+    });
+    return outcome;
+  } catch (error) {
+    const message = error?.message || "Unexpected image backfill failure.";
+    await finishProcessAttempt(env.DB, film.id, "image_backfill", "failed", { error: message });
+    await setQueueStatus(env.DB, film.id, "failed", message);
+    return "failed";
+  }
+}
+
 export async function runFilmImageBackfill(env, requestedLimit = DEFAULT_BATCH_SIZE) {
   if (!env?.DB) return { processed: 0, reason: "database_unavailable" };
   const limit = Math.max(1, Math.min(MAX_BATCH_SIZE, Number(requestedLimit) || DEFAULT_BATCH_SIZE));
   const { results = [] } = await env.DB.prepare(
-    "SELECT f.id,f.title_original,f.release_year,q.attempts FROM film_image_backfill q JOIN films f ON f.id=q.film_id WHERE q.status='pending' AND (q.last_error IS NULL OR q.updated_at<datetime('now','-5 minutes')) ORDER BY f.release_year DESC,f.id DESC LIMIT ?"
+    "SELECT f.id,f.title_original,f.release_year,q.attempts FROM film_image_backfill q JOIN films f ON f.id=q.film_id WHERE q.status='pending' AND (q.last_error IS NULL OR q.updated_at<datetime('now','-5 minutes')) AND NOT EXISTS (SELECT 1 FROM film_process_attempts a WHERE a.film_id=f.id AND a.process_key='image_backfill') ORDER BY f.release_year DESC,f.id DESC LIMIT ?"
   ).bind(limit).all();
   if (!results.length) return { processed: 0, remaining: 0 };
 
-  const outcomes = await mapWithConcurrency(results, MAX_CONCURRENCY, film => processFilm(env, film));
-  const remaining = await env.DB.prepare("SELECT COUNT(*) AS count FROM film_image_backfill WHERE status='pending'").first();
+  const outcomes = await mapWithConcurrency(results, MAX_CONCURRENCY, film => processTrackedFilm(env, film));
+  const remaining = await env.DB.prepare("SELECT COUNT(*) AS count FROM film_image_backfill q WHERE q.status='pending' AND NOT EXISTS (SELECT 1 FROM film_process_attempts a WHERE a.film_id=q.film_id AND a.process_key='image_backfill')").first();
   return {
-    processed: outcomes.filter(x => x !== "deferred").length,
+    processed: outcomes.filter(x => x !== "skipped").length,
+    skipped: outcomes.filter(x => x === "skipped").length,
     completed: outcomes.filter(x => x === "done").length,
     not_found: outcomes.filter(x => x === "not_found").length,
     failed: outcomes.filter(x => x === "failed").length,
@@ -151,17 +175,22 @@ export async function runFilmImageBackfill(env, requestedLimit = DEFAULT_BATCH_S
 
 export async function getFilmImageBackfillStatus(env) {
   if (!env?.DB) return { total: 0, done: 0, pending: 0, not_found: 0, failed: 0, missing_images: 0 };
-  const [total, queue, missing, recentErrors] = await Promise.all([
+  const [total, queue, missing, recentErrors, attempts] = await Promise.all([
     env.DB.prepare("SELECT COUNT(*) AS count FROM films").first(),
     env.DB.prepare("SELECT status,COUNT(*) AS count FROM film_image_backfill GROUP BY status").all(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM films f WHERE NOT EXISTS (SELECT 1 FROM film_images i WHERE i.film_id=f.id)").first(),
-    env.DB.prepare("SELECT f.title_original,q.last_error,q.updated_at FROM film_image_backfill q JOIN films f ON f.id=q.film_id WHERE q.last_error IS NOT NULL ORDER BY q.updated_at DESC LIMIT 5").all()
+    env.DB.prepare("SELECT f.title_original,q.last_error,q.updated_at FROM film_image_backfill q JOIN films f ON f.id=q.film_id WHERE q.last_error IS NOT NULL ORDER BY q.updated_at DESC LIMIT 5").all(),
+    env.DB.prepare("SELECT status,COUNT(*) AS count FROM film_process_attempts WHERE process_key='image_backfill' GROUP BY status").all()
   ]);
   const counts = Object.fromEntries((queue.results || []).map(row => [row.status, Number(row.count || 0)]));
+  const attemptCounts = Object.fromEntries((attempts.results || []).map(row => [row.status, Number(row.count || 0)]));
+  const pending = await env.DB.prepare("SELECT COUNT(*) AS count FROM film_image_backfill q WHERE q.status='pending' AND NOT EXISTS (SELECT 1 FROM film_process_attempts a WHERE a.film_id=q.film_id AND a.process_key='image_backfill')").first();
   return {
     total: Number(total?.count || 0),
     done: counts.done || 0,
-    pending: counts.pending || 0,
+    pending: Number(pending?.count || 0),
+    attempted: attemptCounts.attempted || 0,
+    failed_attempts: attemptCounts.failed || 0,
     not_found: counts.not_found || 0,
     failed: counts.failed || 0,
     missing_images: Number(missing?.count || 0),
