@@ -2,6 +2,7 @@ package work.buildordev.movielibrary
 
 import android.app.DownloadManager
 import android.content.Context
+import android.content.ClipData
 import android.content.Intent
 import android.os.Environment
 import android.net.Uri
@@ -766,16 +767,29 @@ private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
             Column(Modifier.fillMaxWidth().background(Red.copy(alpha = .10f)).padding(14.dp)) {
                 Text(playbackError, color = Red, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        val text = playbackError.ifBlank { "شروع پخش طول کشیده است؛ هنوز خطای دقیق ثبت نشده." }
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Movie Library playback error", text))
+                        android.widget.Toast.makeText(context, "متن خطا کپی شد", android.widget.Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.ContentCopy, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("کپی متن خطا")
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { playbackError = ""; slowStart = false; retry++ }) {
+                    OutlinedButton(onClick = { playbackError = ""; slowStart = false; retry++ }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.Refresh, null)
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text("تلاش دوباره")
                     }
-                    Button(onClick = { openExternalPlayer() }) {
+                    Button(onClick = { openExternalPlayer() }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.OpenInNew, null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("پخش با MX / پلیر دیگر")
+                        Spacer(Modifier.width(4.dp))
+                        Text("پخش با پلیر دیگر")
                     }
                 }
             }
