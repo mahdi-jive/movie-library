@@ -24,6 +24,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,14 +52,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-private val Bg = Color(0xFF090B10)
-private val Panel = Color(0xFF151922)
-private val Raised = Color(0xFF222A36)
-private val Purple = Color(0xFFFFB547)
-private val Teal = Color(0xFFFF6B6B)
-private val MainText = Color(0xFFF7F7F5)
-private val Muted = Color(0xFFA4AAB5)
-private val Red = Color(0xFFFF777F)
+private val Bg = Color(0xFF080B14)
+private val Panel = Color(0xFF111827)
+private val Raised = Color(0xFF1E293B)
+private val Purple = Color(0xFF8B5CF6)
+private val Teal = Color(0xFF22D3EE)
+private val MainText = Color(0xFFF8FAFC)
+private val Muted = Color(0xFF94A3B8)
+private val Red = Color(0xFFF87171)
 private enum class Tab(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Discover("کشف", Icons.Default.Explore), Films("فیلم‌ها", Icons.Default.Movie),
     List("فهرست من", Icons.Default.Bookmarks), Collections("مجموعه‌ها", Icons.Default.CollectionsBookmark),
@@ -175,7 +178,18 @@ internal fun MovieLibraryApp(githubAuthCode: String? = null, onGithubAuthCodeHan
         when { playing != null -> playing = null; detail != null -> detail = null; activeCollection != null -> activeCollection = null }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = Purple, secondary = Teal, background = Bg, surface = Panel, onBackground = MainText, onSurface = MainText, error = Red)) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(primary = Purple, secondary = Teal, background = Bg, surface = Panel, onBackground = MainText, onSurface = MainText, error = Red),
+        typography = Typography(
+            headlineMedium = TextStyle(fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 34.sp),
+            titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 28.sp),
+            titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
+            bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
+            labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 11.sp)
+        ),
+        shapes = Shapes(medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(24.dp))
+    ) {
+      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Surface(Modifier.fillMaxSize(), color = Bg) {
             when {
                 playing != null -> PlayerScreen(playing!!.first, playing!!.second, { playing = null })
@@ -212,7 +226,7 @@ internal fun MovieLibraryApp(githubAuthCode: String? = null, onGithubAuthCodeHan
                 else -> Scaffold(
                     containerColor = Bg,
                     bottomBar = {
-                        NavigationBar(containerColor = Panel) {
+                        NavigationBar(containerColor = Panel, tonalElevation = 10.dp, windowInsets = NavigationBarDefaults.windowInsets) {
                             Tab.entries.forEach { item ->
                                 NavigationBarItem(
                                     selected = tab == item, onClick = { tab = item },
@@ -295,18 +309,25 @@ internal fun MovieLibraryApp(githubAuthCode: String? = null, onGithubAuthCodeHan
                 Surface(color = Raised, shape = RoundedCornerShape(18.dp), shadowElevation = 10.dp) { Text(toast, color = MainText, modifier = Modifier.padding(14.dp)) }
             }
         }
+      }
     }
 }
 
 @Composable
 private fun Header(signedIn: Boolean, login: () -> Unit, refresh: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF2B1D18), Color(0xFF17212B)))).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("MOVIE LIBRARY", color = Teal, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, letterSpacing = 2.sp)
-            Text("سینما، همیشه همراه تو", color = MainText, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+    Row(
+        Modifier.fillMaxWidth()
+            .background(Brush.horizontalGradient(listOf(Color(0xFF202044), Color(0xFF101827), Bg)))
+            .padding(start = 18.dp, end = 14.dp, top = 17.dp, bottom = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("MOVIE LIBRARY", color = Teal, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp, letterSpacing = 2.2.sp)
+            Text("سینما، همیشه همراه تو", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+            Text("راهنمای انتخاب فیلم‌های ارزشمند", color = Muted, fontSize = 11.sp)
         }
         IconButton(onClick = refresh) { Icon(Icons.Default.Refresh, null, tint = Muted) }
-        FilledTonalButton(onClick = login) {
+        FilledTonalButton(onClick = login, shape = RoundedCornerShape(13.dp)) {
             Icon(if (signedIn) Icons.Default.AccountCircle else Icons.Default.Login, null)
             Spacer(Modifier.width(5.dp))
             Text(if (signedIn) "حساب" else "ورود")
@@ -322,7 +343,7 @@ private fun DiscoverPage(
     val moods = listOf("mind" to "ذهنی", "adrenaline" to "هیجان", "mystery" to "معمایی", "dark" to "تاریک", "inspiring" to "الهام‌بخش", "adventure" to "ماجراجویی")
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF6D3820), Color(0xFF3B2028), Color(0xFF172B35)))).padding(18.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF49328A), Color(0xFF202C58), Color(0xFF123747)))).padding(18.dp)) {
                 Text("پیشنهاد هوشمند", color = Teal, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 Text("امشب چی ببینیم؟", color = MainText, fontWeight = FontWeight.ExtraBold, fontSize = 25.sp)
                 Text("انتخابی بر اساس سلیقه و سابقه تماشای تو", color = Muted, fontSize = 12.sp)
@@ -398,7 +419,7 @@ private fun HorizontalFilm(film: Film, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(Brush.horizontalGradient(listOf(Panel, Color(0xFF1B202B))))
+            .background(Brush.horizontalGradient(listOf(Panel, Raised)))
             .clickable(onClick = onClick)
             .padding(9.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -503,7 +524,7 @@ private fun CollectionDetail(collection: MovieCollection, films: List<Film>, bac
 private fun AccountPage(signedIn: Boolean, user: JSONObject?, permissions: Set<String>, login: () -> Unit, logout: () -> Unit) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF58351F), Color(0xFF202C37)))).padding(20.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF49328A), Color(0xFF182B40)))).padding(20.dp)) {
                 Icon(Icons.Default.AccountCircle, null, tint = Teal, modifier = Modifier.size(46.dp))
                 Text(if (signedIn) user?.optString("display_name", "کاربر") ?: "کاربر" else "به Movie Library خوش آمدید", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Text(if (signedIn) user?.optString("email", "") ?: "" else "ورود کنید تا فهرست و پیشنهادهای شما همگام شود.", color = Muted, fontSize = 12.sp)
@@ -628,21 +649,19 @@ private fun DetailScreen(
 @Composable
 private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val cookie = remember { SessionStore.read(context) }
-    val stream = BASE_URL + "/api/v1/films/" + film.id + "/stream/" + link.id
+    // The source URL is delivered only by the authenticated film-details endpoint.
+    // Playing it directly avoids an unnecessary Worker streaming hop and matches the website/MX Player path.
+    val stream = link.sourceUrl
     var playbackError by remember(stream) { mutableStateOf("") }
+    var slowStart by remember(stream) { mutableStateOf(false) }
     var retry by remember(stream) { mutableIntStateOf(0) }
     val exoPlayer = remember(stream, retry) {
-        val headers = buildMap {
-            put("Accept", "*/*")
-            if (!cookie.isNullOrBlank()) put("Cookie", cookie)
-        }
         val source = DefaultHttpDataSource.Factory()
             .setUserAgent("Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
-            .setConnectTimeoutMs(20_000)
-            .setReadTimeoutMs(120_000)
+            .setConnectTimeoutMs(12_000)
+            .setReadTimeoutMs(20_000)
             .setAllowCrossProtocolRedirects(true)
-            .setDefaultRequestProperties(headers)
+            .setDefaultRequestProperties(mapOf("Accept" to "*/*", "Accept-Encoding" to "identity"))
         val buffer = DefaultLoadControl.Builder()
             .setBufferDurationsMs(15_000, 60_000, 1_500, 3_000)
             .build()
@@ -658,6 +677,9 @@ private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
                 setMediaItem(mediaItem)
                 playWhenReady = true
                 addListener(object : Player.Listener {
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY) slowStart = false
+                    }
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                         val causes = generateSequence(error as Throwable?) { it.cause }
                             .take(4)
@@ -678,6 +700,15 @@ private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
             }
     }
     DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
+    LaunchedEffect(exoPlayer) {
+        delay(15_000)
+        if (exoPlayer.playbackState != Player.STATE_READY && playbackError.isBlank()) slowStart = true
+    }
+    fun openExternalPlayer() {
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(link.sourceUrl), "video/*")
+        runCatching { context.startActivity(Intent.createChooser(intent, "پخش با برنامه دیگر")) }
+            .onFailure { playbackError = "هیچ برنامه پخشی برای این فایل پیدا نشد." }
+    }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(Modifier.fillMaxWidth().background(Panel).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = back) { Icon(Icons.Default.ArrowBack, null, tint = MainText) }
@@ -685,30 +716,49 @@ private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
                 Text(film.title, color = MainText, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(link.title + " • " + link.quality, color = Muted, fontSize = 10.sp)
             }
+            IconButton(onClick = openExternalPlayer) { Icon(Icons.Default.OpenInNew, "پخش با برنامه دیگر", tint = Teal) }
             IconButton(onClick = {
                 val id = enqueueMovieDownload(context, film, link)
                 android.widget.Toast.makeText(context, if (id != null) "دانلود به صف اضافه شد" else "شروع دانلود ممکن نشد", android.widget.Toast.LENGTH_SHORT).show()
             }) { Icon(Icons.Default.Download, "دانلود", tint = Teal) }
         }
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
         AndroidView(factory = { ctx ->
             PlayerView(ctx).apply {
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 useController = true
                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
             }
-        }, update = { view -> view.player = exoPlayer }, modifier = Modifier.fillMaxWidth().weight(1f))
-        if (playbackError.isNotBlank()) {
-            Column(Modifier.fillMaxWidth().background(Red.copy(alpha = .10f)).padding(14.dp)) {
-                Text(playbackError, color = Red, fontSize = 12.sp)
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { playbackError = ""; retry++ }) {
-                    Icon(Icons.Default.Refresh, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("تلاش دوباره")
+        }, update = { view -> view.player = exoPlayer }, modifier = Modifier.fillMaxSize())
+        if (exoPlayer.playbackState == Player.STATE_BUFFERING || slowStart) {
+            Surface(color = Color.Black.copy(alpha = .68f), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator(color = Teal)
+                    Text(if (slowStart) "شروع پخش طول کشیده است" else "در حال دریافت ویدئو…", color = MainText, fontWeight = FontWeight.SemiBold)
+                    if (slowStart) Text("می‌توانی فایل را با پلیر نصب‌شده باز کنی.", color = Muted, fontSize = 11.sp)
                 }
             }
         }
-        Text("پخش از مسیر امن سایت • انتقال درخواست‌های Range برای جابه‌جایی در ویدئو", color = Muted, modifier = Modifier.padding(14.dp), fontSize = 10.sp)
+        }
+        if (playbackError.isNotBlank() || slowStart) {
+            Column(Modifier.fillMaxWidth().background(Red.copy(alpha = .10f)).padding(14.dp)) {
+                Text(playbackError, color = Red, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { playbackError = ""; slowStart = false; retry++ }) {
+                        Icon(Icons.Default.Refresh, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("تلاش دوباره")
+                    }
+                    Button(onClick = ::openExternalPlayer) {
+                        Icon(Icons.Default.OpenInNew, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("پخش با MX / پلیر دیگر")
+                    }
+                }
+            }
+        }
+        Text("پخش مستقیم منبع مجاز حساب کاربری • دانلود از مسیر امن سایت", color = Muted, modifier = Modifier.padding(14.dp), fontSize = 10.sp)
     }
 }
 
