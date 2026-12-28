@@ -738,7 +738,7 @@ private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
                 Text(film.title, color = MainText, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(link.title + " • " + link.quality, color = Muted, fontSize = 10.sp)
             }
-            IconButton(onClick = openExternalPlayer) { Icon(Icons.Default.OpenInNew, "پخش با برنامه دیگر", tint = Teal) }
+            IconButton(onClick = { openExternalPlayer() }) { Icon(Icons.Default.OpenInNew, "پخش با برنامه دیگر", tint = Teal) }
             IconButton(onClick = {
                 val id = enqueueMovieDownload(context, film, link)
                 android.widget.Toast.makeText(context, if (id != null) "دانلود به صف اضافه شد" else "شروع دانلود ممکن نشد", android.widget.Toast.LENGTH_SHORT).show()
@@ -772,7 +772,7 @@ private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
                         Spacer(Modifier.width(6.dp))
                         Text("تلاش دوباره")
                     }
-                    Button(onClick = ::openExternalPlayer) {
+                    Button(onClick = { openExternalPlayer() }) {
                         Icon(Icons.Default.OpenInNew, null)
                         Spacer(Modifier.width(6.dp))
                         Text("پخش با MX / پلیر دیگر")
