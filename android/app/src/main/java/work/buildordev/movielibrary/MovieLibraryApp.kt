@@ -653,6 +653,7 @@ private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
     // Playing it directly avoids an unnecessary Worker streaming hop and matches the website/MX Player path.
     val stream = link.sourceUrl
     var playbackError by remember(stream) { mutableStateOf("") }
+    var playerState by remember(stream) { mutableIntStateOf(Player.STATE_IDLE) }
     var slowStart by remember(stream) { mutableStateOf(false) }
     var retry by remember(stream) { mutableIntStateOf(0) }
     val exoPlayer = remember(stream, retry) {
@@ -678,6 +679,7 @@ private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
                 playWhenReady = true
                 addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(playbackState: Int) {
+                        playerState = playbackState
                         if (playbackState == Player.STATE_READY) slowStart = false
                     }
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -702,7 +704,7 @@ private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
     DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
     LaunchedEffect(exoPlayer) {
         delay(15_000)
-        if (exoPlayer.playbackState != Player.STATE_READY && playbackError.isBlank()) slowStart = true
+        if (playerState != Player.STATE_READY && playbackError.isBlank()) slowStart = true
     }
     fun openExternalPlayer() {
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(link.sourceUrl), "video/*")
@@ -730,7 +732,7 @@ private fun PlayerScreen(film: Film, link: StreamLink, back: () -> Unit) {
                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
             }
         }, update = { view -> view.player = exoPlayer }, modifier = Modifier.fillMaxSize())
-        if (exoPlayer.playbackState == Player.STATE_BUFFERING || slowStart) {
+        if (playerState == Player.STATE_BUFFERING || slowStart) {
             Surface(color = Color.Black.copy(alpha = .68f), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(color = Teal)
