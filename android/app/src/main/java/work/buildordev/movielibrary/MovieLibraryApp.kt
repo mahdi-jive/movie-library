@@ -389,16 +389,34 @@ private fun BrowsePage(
 ) {
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         item {
-            Text("کتابخانه فیلم‌ها", color = MainText, fontWeight = FontWeight.Bold, fontSize = 21.sp)
-            OutlinedTextField(query, setQuery, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("جستجوی فارسی، انگلیسی، بازیگر...") }, leadingIcon = { Icon(Icons.Default.Search, null) })
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                OutlinedTextField(genre, setGenre, Modifier.weight(1f), singleLine = true, placeholder = { Text("ژانر") })
-                OutlinedTextField(year, setYear, Modifier.weight(1f), singleLine = true, placeholder = { Text("سال") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                FilterChip(sort == "release_year_desc", { setSort("release_year_desc") }, label = { Text("جدیدترین") })
-                FilterChip(sort == "imdb_rating_desc", { setSort("imdb_rating_desc") }, label = { Text("امتیاز IMDb") })
-                FilterChip(sort == "release_year_asc", { setSort("release_year_asc") }, label = { Text("قدیمی‌ترین") })
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = Panel,
+                shape = RoundedCornerShape(22.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .055f))
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("کتابخانه فیلم‌ها", color = MainText, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp)
+                        Text("فیلم موردنظرت را از میان آثار منتخب پیدا کن", color = Muted, fontSize = 11.sp)
+                    }
+                    OutlinedTextField(
+                        query, setQuery, Modifier.fillMaxWidth(), singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        placeholder = { Text("جستجوی فارسی، انگلیسی، بازیگر...") },
+                        leadingIcon = { Icon(Icons.Default.Search, null, tint = Teal) }
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(genre, setGenre, Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(13.dp), placeholder = { Text("ژانر") })
+                        OutlinedTextField(year, setYear, Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(13.dp), placeholder = { Text("سال") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    }
+                    Text("مرتب‌سازی", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        FilterChip(sort == "release_year_desc", { setSort("release_year_desc") }, label = { Text("جدیدترین") })
+                        FilterChip(sort == "imdb_rating_desc", { setSort("imdb_rating_desc") }, label = { Text("امتیاز IMDb") })
+                        FilterChip(sort == "release_year_asc", { setSort("release_year_asc") }, label = { Text("قدیمی‌ترین") })
+                    }
+                }
             }
         }
         if (films.isEmpty()) item { Empty("فیلمی مطابق جستجو پیدا نشد.") }
