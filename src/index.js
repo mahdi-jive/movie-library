@@ -43,11 +43,12 @@ async function serveAssets(request, env, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    try {
     if (request.method === "OPTIONS") return new Response(null, { status: 204 });
-    if (url.pathname === "/auth/email") return emailPasswordAuth(request, env);
-    if (url.pathname === "/auth/github/mobile/exchange") return githubMobileExchange(request, env);
-    if (url.pathname === "/auth/register") return emailPasswordRegister(request, env);
-    if (url.pathname === "/api/account") return accountManagement(request, env);
+    if (url.pathname === "/auth/email") return await emailPasswordAuth(request, env);
+    if (url.pathname === "/auth/github/mobile/exchange") return await githubMobileExchange(request, env);
+    if (url.pathname === "/auth/register") return await emailPasswordRegister(request, env);
+    if (url.pathname === "/api/account") return await accountManagement(request, env);
     if (url.pathname === "/auth/github" || url.pathname === "/auth/github/mobile" || url.pathname === "/auth/github/callback") {
       const authResponse = await githubAuth(request, env, url);
       if (authResponse) return authResponse;
@@ -118,7 +119,17 @@ export default {
         return json({ error: "خطای داخلی سرور رخ داد. جزئیات در گزارش خطا ثبت شد." }, 500);
       }
     }
-    if (env.ASSETS) return serveAssets(request, env, url);
+    if (env.ASSETS) return await serveAssets(request, env, url);
     return new Response("Not found", { status: 404 });
+    } catch (error) {
+      const message = String(error?.message || "Unhandled Worker exception").slice(0, 160);
+      try {
+        await env.DB?.prepare("INSERT INTO audit_log(film_id,action) VALUES(NULL,?)")
+          .bind("unhandled:" + url.pathname + ":" + message).run();
+      } catch {}
+      return json({ error: "خطای داخلی سرور رخ داد. جزئیات در گزارش خطا ثبت شد." }, 500, {
+        "cache-control": "no-store"
+      });
+    }
   }
 };
