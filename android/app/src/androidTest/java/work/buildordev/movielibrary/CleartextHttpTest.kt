@@ -1,7 +1,6 @@
 package work.buildordev.movielibrary
 
 import android.net.Uri
-import android.os.Looper
 import android.security.NetworkSecurityPolicy
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -50,8 +49,9 @@ class CleartextHttpTest {
                 HttpURLConnection.HTTP_PARTIAL,
                 status
             )
-            val bytes = connection.inputStream.use { it.readNBytes(12) }
-            assertTrue("Response was too short to be an MP4 file", bytes.size >= 8)
+            val bytes = ByteArray(12)
+            val count = connection.inputStream.use { it.read(bytes) }
+            assertTrue("Response was too short to be an MP4 file", count >= 8)
             assertEquals("MP4 ftyp signature was not found", "ftyp", String(bytes, 4, 4, Charsets.US_ASCII))
         } finally {
             connection.disconnect()
@@ -63,23 +63,24 @@ class CleartextHttpTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val completed = CountDownLatch(1)
         val playerError = AtomicReference<PlaybackException?>()
-        val player = ExoPlayer.Builder(context)
-            .setLooper(Looper.getMainLooper())
-            .build()
+        lateinit var player: ExoPlayer
 
         try {
-            player.addListener(object : Player.Listener {
-                override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_READY) completed.countDown()
-                }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                player = ExoPlayer.Builder(context).build()
+                player.addListener(object : Player.Listener {
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY) completed.countDown()
+                    }
 
-                override fun onPlayerError(error: PlaybackException) {
-                    playerError.set(error)
-                    completed.countDown()
-                }
-            })
-            player.setMediaItem(MediaItem.fromUri(Uri.parse(sampleVideoUrl)))
-            player.prepare()
+                    override fun onPlayerError(error: PlaybackException) {
+                        playerError.set(error)
+                        completed.countDown()
+                    }
+                })
+                player.setMediaItem(MediaItem.fromUri(Uri.parse(sampleVideoUrl)))
+                player.prepare()
+            }
 
             assertTrue(
                 "Media3 did not reach STATE_READY within 60 seconds. Player error: ${playerError.get()?.message ?: "none"}",
@@ -90,9 +91,13 @@ class CleartextHttpTest {
                 null,
                 playerError.get()
             )
-            assertEquals("Media3 did not enter STATE_READY", Player.STATE_READY, player.playbackState)
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                assertEquals("Media3 did not enter STATE_READY", Player.STATE_READY, player.playbackState)
+            }
         } finally {
-            player.release()
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                if (::player.isInitialized) player.release()
+            }
         }
     }
 }
