@@ -11,9 +11,11 @@
 - ساخت مجموعه‌های شخصی و افزودن فیلم به مجموعه
 - امتیازدهی و ارسال دیدگاه با رعایت صف بررسی مدیر
 - پخش آنلاین فقط از لینک‌هایی که مدیر در سایت ثبت کرده است؛ لینک‌ها فقط بعد از احراز هویت دریافت می‌شوند
-- پخش با Media3/ExoPlayer، بافر کنترل‌شده، درخواست Range و پشتیبانی از منابع MP4، HLS و DASH در صورت پشتیبانی منبع
+- پخش مستقیم لینک منبع پس از دریافت جزئیات فیلم از API احراز هویت‌شده، با Media3/ExoPlayer و پشتیبانی از MP4، HLS و DASH در صورت پشتیبانی منبع
+- نمایش وضعیت بافر و خطای واقعی پلیر، محدودیت زمان انتظار و امکان باز کردن همان لینک با MX Player یا سایر پلیرهای نصب‌شده
+- دانلود همچنان از مسیر امن و احراز هویت‌شده Worker انجام می‌شود
 - نشست ۲۴ ساعته در Android Keystore رمزگذاری و به‌صورت امن نگهداری می‌شود؛ کوکی خام در SharedPreferences ذخیره نمی‌شود
-- رابط تیره، راست‌چین، واکنش‌گرا و ناوبری پایین صفحه
+- رابط سینمایی تیره بر پایه Material 3، راست‌چین، واکنش‌گرا، کارت‌ها و ناوبری یکپارچه
 
 ## امنیت و محدودیت‌ها
 - اپ فقط به HTTPS سایت متصل می‌شود و هیچ منبع پخش ثالثی اضافه نمی‌کند.
@@ -26,9 +28,9 @@
 نیازمند Android Studio یا JDK 17، Android SDK 35 و Gradle 8.9:
 ```bash
 cd android
-gradle testDebugUnitTest assembleDebug
+gradle testReleaseUnitTest assembleRelease
 ```
-خروجی: `app/build/outputs/apk/debug/app-debug.apk`
+خروجی: `app/build/outputs/apk/release/app-release.apk`
 
 ## ساخت خودکار
-با هر تغییر در `android/**`، GitHub Actions تست‌های اندروید و ساخت APK را اجرا می‌کند و artifact با نام `movie-library-android-debug` به مدت ۳۰ روز نگهداری می‌شود.
+با هر تغییر در `android/**`، GitHub Actions تست‌ها و ساخت APK نسخه **Release** را اجرا می‌کند و artifact با نام `movie-library-android-release` نگهداری می‌شود. خروجی Debug تولید یا تحویل داده نمی‌شود.
