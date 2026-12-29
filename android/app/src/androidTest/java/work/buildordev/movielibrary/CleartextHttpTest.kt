@@ -93,7 +93,7 @@ class CleartextHttpTest {
                 playerError.get()
             )
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                assertEquals("Media3 did not enter STATE_READY", Player.STATE_READY, player.playbackState)
+                assertEquals("Media3 did not enter STATE_READY", Player.STATE_READY, playerRef.get()?.playbackState)
             }
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
